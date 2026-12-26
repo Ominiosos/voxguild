@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxWSMessageBytes = 64 * 1024 // 64 KB max SDP/ICE frame size (prevents memory exhaustion DoS)
+	maxWSMessageBytes = 768 * 1024 // 768 KB max frame size (supports custom soundboard audio clips <= 450 KB)
 	wsReadTimeout     = 45 * time.Second
 )
 
@@ -72,6 +72,15 @@ type p2pSignalPayload struct {
 	TargetUserID string          `json:"targetUserId"`
 	SigType      string          `json:"sigType"`
 	Data         json.RawMessage `json:"data"`
+}
+
+type soundboardPayload struct {
+	SoundID     string `json:"soundId"`
+	Emoji       string `json:"emoji"`
+	Label       string `json:"label"`
+	PresetID    string `json:"presetId,omitempty"`
+	Ext         string `json:"ext,omitempty"`
+	AudioBase64 string `json:"audioBase64,omitempty"`
 }
 
 func New(cfg config.Config) (*Server, error) {
@@ -395,6 +404,7 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 	defer s.manager.RemovePeer(claims.ChannelID, claims.UserID)
 
 	var nettestCancel context.CancelFunc
+	var lastSoundboardAt time.Time
 	defer func() {
 		if nettestCancel != nil {
 			nettestCancel()
@@ -546,6 +556,32 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			room.RelayP2PSignal(claims.UserID, sig.TargetUserID, sig.SigType, sig.Data)
+
+		case "soundboard":
+			if time.Since(lastSoundboardAt) < 850*time.Millisecond {
+				continue
+			}
+			var sb soundboardPayload
+			if err := json.Unmarshal(env.Payload, &sb); err != nil {
+				continue
+			}
+			if len(sb.Label) > 64 || len(sb.Emoji) > 24 || len(sb.AudioBase64) > 620000 {
+				continue
+			}
+			if sb.PresetID == "" && sb.AudioBase64 == "" {
+				continue
+			}
+			lastSoundboardAt = time.Now()
+			room.BroadcastSignal(claims.UserID, "soundboard_play", map[string]any{
+				"userId":      claims.UserID,
+				"displayName": claims.DisplayName,
+				"soundId":     sb.SoundID,
+				"emoji":       sb.Emoji,
+				"label":       sb.Label,
+				"presetId":    sb.PresetID,
+				"ext":         sb.Ext,
+				"audioBase64": sb.AudioBase64,
+			})
 
 		case "ping":
 			_ = sendJSON("pong", map[string]any{"ts": time.Now().UnixMilli()})
