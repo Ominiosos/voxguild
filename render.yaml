@@ -25,11 +25,11 @@ services:
       - key: SFU_STUN_URLS
         value: stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
       - key: TURN_URLS
-        sync: false # (Recomendado p/ Voz no Render Free) Cole URL TURN grátis do Metered.ca ou Cloudflare TURN
+        value: ""
       - key: TURN_USERNAME
-        sync: false
+        value: ""
       - key: TURN_CREDENTIAL
-        sync: false
+        value: ""
 
   - type: web
     name: voxguild-voice
@@ -48,8 +48,8 @@ services:
       - key: SFU_STUN_URLS
         value: stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
       - key: TURN_URLS
-        sync: false # Mesma URL TURN grátis do Metered.ca ou Cloudflare TURN
+        value: ""
       - key: TURN_USERNAME
-        sync: false
+        value: ""
       - key: TURN_CREDENTIAL
-        sync: false
+        value: ""

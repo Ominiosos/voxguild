@@ -114,9 +114,17 @@ func (s *Server) checkAllowedOrigin(r *http.Request) bool {
 }
 
 func (s *Server) allowIPAttempt(r *http.Request, limitPerMinute int) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
+	host := ""
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		parts := strings.Split(xff, ",")
+		host = strings.TrimSpace(parts[0])
+	}
+	if host == "" {
+		var err error
+		host, _, err = net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
 	}
 	now := time.Now()
 
