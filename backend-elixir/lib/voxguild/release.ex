@@ -28,5 +28,6 @@ defmodule VoxGuild.Release do
 
   defp load_app do
     Application.load(@app)
+    {:ok, _} = Application.ensure_all_started(:ssl)
   end
 end
