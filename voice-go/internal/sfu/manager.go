@@ -348,6 +348,28 @@ func (r *Room) AddPeer(peer *Peer) {
 	})
 }
 
+// RelayP2PSignal forwards direct P2P WebRTC SDP/ICE signaling strictly between
+// two authenticated peers currently inside the same voice room.
+func (r *Room) RelayP2PSignal(fromUserID, targetUserID, sigType string, data json.RawMessage) bool {
+	if fromUserID == "" || targetUserID == "" || fromUserID == targetUserID {
+		return false
+	}
+	r.mu.RLock()
+	_, senderInRoom := r.peers[fromUserID]
+	targetPeer, targetInRoom := r.peers[targetUserID]
+	r.mu.RUnlock()
+
+	if !senderInRoom || !targetInRoom || targetPeer == nil {
+		return false
+	}
+	_ = targetPeer.SendSignal("p2p_signal", map[string]any{
+		"fromUserId": fromUserID,
+		"sigType":    sigType,
+		"data":       data,
+	})
+	return true
+}
+
 func (r *Room) RemovePeer(userID string) int {
 	r.mu.Lock()
 	peer, exists := r.peers[userID]

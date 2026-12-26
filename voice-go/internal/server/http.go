@@ -68,6 +68,12 @@ type evictPayload struct {
 	UserIDAlt   string `json:"user_id"`
 }
 
+type p2pSignalPayload struct {
+	TargetUserID string          `json:"targetUserId"`
+	SigType      string          `json:"sigType"`
+	Data         json.RawMessage `json:"data"`
+}
+
 func New(cfg config.Config) (*Server, error) {
 	se := webrtc.SettingEngine{}
 	se.SetIncludeLoopbackCandidate(true)
@@ -94,8 +100,11 @@ func New(cfg config.Config) (*Server, error) {
 		ipRates: make(map[string]*ipRateWindow),
 	}
 	s.upgrader = websocket.Upgrader{
-		HandshakeTimeout: 8 * time.Second,
-		CheckOrigin:      s.checkAllowedOrigin,
+		HandshakeTimeout:  8 * time.Second,
+		ReadBufferSize:    2048,
+		WriteBufferSize:   2048,
+		EnableCompression: false,
+		CheckOrigin:       s.checkAllowedOrigin,
 	}
 	return s, nil
 }
@@ -239,6 +248,9 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	if tcpConn, ok := conn.UnderlyingConn().(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
 
 	conn.SetReadLimit(maxWSMessageBytes)
 	_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
@@ -521,6 +533,19 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 				defer cancel()
 				room.RunBotDiagnosticTest(ctx, peer)
 			}()
+
+		case "p2p_signal":
+			var sig p2pSignalPayload
+			if err := json.Unmarshal(env.Payload, &sig); err != nil {
+				continue
+			}
+			if sig.SigType != "offer" && sig.SigType != "answer" && sig.SigType != "ice" {
+				continue
+			}
+			if len(sig.Data) == 0 || len(sig.Data) > 32768 {
+				continue
+			}
+			room.RelayP2PSignal(claims.UserID, sig.TargetUserID, sig.SigType, sig.Data)
 
 		case "ping":
 			_ = sendJSON("pong", map[string]any{"ts": time.Now().UnixMilli()})

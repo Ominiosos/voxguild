@@ -5,6 +5,7 @@ services:
   - type: web
     name: voxguild-api
     runtime: docker
+    region: virginia
     plan: free
     rootDir: backend-elixir
     dockerfilePath: ./Dockerfile
@@ -34,6 +35,7 @@ services:
   - type: web
     name: voxguild-voice
     runtime: docker
+    region: virginia
     plan: free
     rootDir: voice-go
     dockerfilePath: ./Dockerfile
