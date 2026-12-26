@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voxguild-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-voxguild}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voxguild_dev_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-voxguild_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voxguild} -d ${POSTGRES_DB:-voxguild_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend-elixir:
+    build:
+      context: ./backend-elixir
+      dockerfile: Dockerfile
+    container_name: voxguild-elixir
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MIX_ENV: prod
+      DATABASE_URL: ecto://${POSTGRES_USER:-voxguild}:${POSTGRES_PASSWORD:-voxguild_dev_secret}@postgres:5432/${POSTGRES_DB:-voxguild_dev}
+      PHX_HOST: ${PHX_HOST:-localhost}
+      PHX_PORT: 4000
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-voxguild_phx_secret_key_base_change_me_in_production_at_least_64_bytes_long_123456}
+      INTERNAL_SHARED_SECRET: ${INTERNAL_SHARED_SECRET:-voxguild_internal_hmac_secret_change_me_min_32_chars}
+      VOICE_SFU_PUBLIC_WS_URL: ${VOICE_SFU_PUBLIC_WS_URL:-ws://localhost:7880/ws/voice}
+      VOICE_SFU_INTERNAL_URL: http://voice-go:7880
+      PHX_SERVER: "true"
+    ports:
+      - "${PHX_PORT:-4000}:4000"
+    volumes:
+      - uploads_data:/app/priv/uploads
+
+  voice-go:
+    build:
+      context: ./voice-go
+      dockerfile: Dockerfile
+    container_name: voxguild-voice-go
+    restart: unless-stopped
+    environment:
+      SFU_HTTP_PORT: "7880"
+      SFU_PUBLIC_IP: ${SFU_PUBLIC_IP:-127.0.0.1}
+      SFU_UDP_PORT_MIN: ${SFU_UDP_PORT_MIN:-50000}
+      SFU_UDP_PORT_MAX: ${SFU_UDP_PORT_MAX:-50100}
+      SFU_STUN_URLS: ${SFU_STUN_URLS:-stun:stun.l.google.com:19302}
+      INTERNAL_SHARED_SECRET: ${INTERNAL_SHARED_SECRET:-voxguild_internal_hmac_secret_change_me_min_32_chars}
+      SFU_ELIXIR_WEBHOOK_URL: http://backend-elixir:4000/internal/voice/events
+    ports:
+      - "${SFU_HTTP_PORT:-7880}:7880"
+      - "50000-50100:50000-50100/udp"
+
+volumes:
+  postgres_data:
+  uploads_data:

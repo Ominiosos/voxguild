@@ -1,0 +1,48 @@
+# Environment & secrets
+.env
+*.local
+*.pem
+*.key
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+*.iml
+.idea/
+.antigravity/
+.vscode/settings.json
+
+# Elixir / Phoenix
+backend-elixir/_build/
+backend-elixir/deps/
+backend-elixir/_otp28_override/
+backend-elixir/priv/*.sqlite3*
+backend-elixir/priv/static/assets/
+backend-elixir/priv/uploads/*
+!backend-elixir/priv/uploads/.gitkeep
+!backend-elixir/priv/uploads/releases/
+backend-elixir/priv/uploads/releases/*
+!backend-elixir/priv/uploads/releases/latest.json
+Enviar-Para-Amigo/*.zip
+tools/*.exe
+backend-elixir/*.ez
+backend-elixir/erl_crash.dump
+
+# Go Voice SFU
+voice-go/bin/
+voice-go/*.exe
+voice-go/tmp/
+
+# Flutter / Dart
+VoxGuild-Desktop/
+client-flutter/.dart_tool/
+client-flutter/.flutter-plugins
+client-flutter/.flutter-plugins-dependencies
+client-flutter/.packages
+client-flutter/build/
+client-flutter/android/.gradle/
+client-flutter/android/local.properties
+client-flutter/ios/Pods/
+client-flutter/ios/.symlinks/
+client-flutter/windows/flutter/ephemeral/
+*.log

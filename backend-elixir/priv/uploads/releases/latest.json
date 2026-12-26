@@ -1,0 +1,10 @@
+{
+    "buildNumber":  12,
+    "releaseNotes":  "v0.8.3: Tela de Perfil redesenhada (Previa fixa ao vivo + vitrines visuais de Decoracoes, Faixas/Bandeiras e Temas) e suporte a Nuvem Gratuita (Neon Postgres + Render + Cloudflare HTTPS)!",
+    "publishedAt":  "2026-12-26T01:23:10.4624748Z",
+    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.3.zip",
+    "filename":  "VoxGuild-Windows-v0.8.3.zip",
+    "version":  "0.8.3",
+    "sizeBytes":  22575935,
+    "sha256":  "180d2c4ca2a8c0c227166939996bc1c442ffed3c00eb10e2e9e0865c4a5a53ed"
+}

@@ -1,0 +1,212 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:voxguild/core/gif_studio.dart';
+import 'package:voxguild/core/preferences.dart';
+import 'package:voxguild/core/security.dart';
+import 'package:voxguild/core/theme.dart';
+import 'package:voxguild/models/models.dart';
+import 'package:voxguild/services/update_service.dart';
+import 'package:voxguild/services/voice_service.dart';
+import 'package:voxguild/state/app_controller.dart';
+
+void main() {
+  test('parses ChatMessage with reactions and reply metadata', () {
+    final msg = ChatMessage.fromJson({
+      'id': 'm1',
+      'authorId': 'u1',
+      'authorName': 'Leruya',
+      'authorAvatarColor': '#5865F2',
+      'content': 'Fala galera!',
+      'replyToAuthorName': 'Ana',
+      'replyToPreview': 'Bom dia!',
+      'reactions': {
+        '🔥': ['u1', 'u2'],
+      },
+    });
+
+    expect(msg.id, 'm1');
+    expect(msg.reactions['🔥'], ['u1', 'u2']);
+    expect(msg.replyToAuthorName, 'Ana');
+  });
+
+  test('parses PresenceStatus safely with fallback', () {
+    expect(PresenceStatus.fromRaw('DND'), PresenceStatus.dnd);
+    expect(PresenceStatus.fromRaw('UNKNOWN'), PresenceStatus.online);
+  });
+
+  test('SecuritySanitizer scrubs query tokens, signatures, Bearer headers, and raw JWTs', () {
+    const rawErr =
+        "WebSocketException: Connection to 'http://localhost:7880/ws/voice?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEifQ.AbCdEfGhIjKlMn#' failed with Authorization: Bearer secret_abc123 and sig=hmac999";
+    final cleaned = SecuritySanitizer.redact(rawErr);
+    expect(cleaned.contains('eyJhbGci'), isFalse);
+    expect(cleaned.contains('secret_abc123'), isFalse);
+    expect(cleaned.contains('hmac999'), isFalse);
+    expect(cleaned.contains('token=[PROTEGIDO]'), isTrue);
+    expect(cleaned.contains('Bearer [PROTEGIDO]'), isTrue);
+    expect(cleaned.contains('sig=[PROTEGIDO]'), isTrue);
+  });
+
+  test('Windows DPAPI encrypts and decrypts local session secrets with user+entropy binding', () {
+    if (!Platform.isWindows) return;
+    const sampleJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJsZXJ1eWEifQ.signature123456';
+    final encrypted = DpapiSecureStore.protectString(sampleJwt);
+    expect(encrypted.startsWith('dpapi:v1:'), isTrue);
+    expect(encrypted.contains('eyJhbGci'), isFalse);
+
+    final decrypted = DpapiSecureStore.unprotectString(encrypted);
+    expect(decrypted, sampleJwt);
+
+    // Tampered ciphertext must fail closed (null)
+    final tampered = '${encrypted.substring(0, encrypted.length - 4)}AAAA';
+    expect(DpapiSecureStore.unprotectString(tampered), isNull);
+  });
+
+  test('ReleaseManifest validates strict semver and 64-hex SHA-256 digest', () {
+    final badVer = ReleaseManifest.fromJson({
+      'version': '0.6.0; calc.exe',
+      'buildNumber': 99,
+      'downloadUrl': 'http://localhost:4000/pkg.zip',
+      'sha256': 'a' * 64,
+      'available': true,
+    });
+    expect(badVer.hasValidVersion, isFalse);
+    expect(badVer.isNewerThanCurrent, isFalse);
+
+    final missingHash = ReleaseManifest.fromJson({
+      'version': '0.6.0',
+      'buildNumber': 99,
+      'downloadUrl': 'http://localhost:4000/pkg.zip',
+      'sha256': 'invalid_short_hash',
+      'available': true,
+    });
+    expect(missingHash.hasValidSha256, isFalse);
+
+    final valid = ReleaseManifest.fromJson({
+      'version': '0.6.0',
+      'buildNumber': 99,
+      'downloadUrl': 'http://localhost:4000/pkg.zip',
+      'sha256': '0123456789abcdef' * 4,
+      'available': true,
+    });
+    expect(valid.hasValidVersion, isTrue);
+    expect(valid.hasValidSha256, isTrue);
+    expect(valid.isNewerThanCurrent, isTrue);
+  });
+
+  test('UserProfile and UserPreferences support full profile customization, themes, and Streamer Mode', () {
+    final u = UserProfile.fromJson({
+      'id': 'u1',
+      'displayName': 'Leruya',
+      'handle': 'leruya',
+      'avatarColor': '#5865F2',
+      'bannerColor': '#1E293B',
+      'avatarFrame': 'neon',
+      'pronouns': 'ele/dele',
+      'bio': 'Criador do VoxGuild',
+      'status': 'ONLINE',
+      'statusEmoji': '🎮',
+      'customStatus': 'Codando em Elixir & Go',
+      'allowDms': false,
+    });
+    expect(u.avatarFrame, 'neon');
+    expect(u.pronouns, 'ele/dele');
+    expect(u.bio, 'Criador do VoxGuild');
+    expect(u.formattedStatusLine, '🎮 Codando em Elixir & Go');
+    expect(u.allowDms, isFalse);
+
+    final prefs = UserPreferences()
+      ..themePreset = VoxThemePreset.midnight
+      ..accentColorHex = '#23A55A'
+      ..autoStreamerOnShare = true
+      ..streamerMode = false;
+
+    VoxColors.applyPreferences(prefs);
+    expect(VoxColors.graphiteDeepest, VoxThemePreset.midnight.deepest);
+    expect(prefs.isStreamerActive(isScreenSharing: false), isFalse);
+    expect(prefs.isStreamerActive(isScreenSharing: true), isTrue);
+    expect(AvatarFrameOption.fromId('prism').colors.length, 4);
+  });
+
+  test('VoiceService keeps microphone gate open during connecting & connected states without PTT toggle', () {
+    final vs = VoiceService();
+    vs.state = VoiceConnectionState.connecting;
+    vs.muted = false;
+    vs.deafened = false;
+    vs.pttMode = false;
+    expect(vs.isMicGateOpen, isTrue);
+
+    vs.state = VoiceConnectionState.connected;
+    expect(vs.isMicGateOpen, isTrue);
+
+    // When PTT mode is enabled, gate closes until PTT key/button is pressed
+    vs.setPttMode(true);
+    expect(vs.isMicGateOpen, isFalse);
+    vs.setPttPressed(true);
+    expect(vs.isMicGateOpen, isTrue);
+  });
+
+  test('Gif89aEncoder produces spec-valid multi-frame looping GIF89a and CustomEmojiAsset parses reactions', () {
+    final frameA = Uint8List(8 * 8 * 4);
+    final frameB = Uint8List(8 * 8 * 4);
+    for (int i = 0; i < frameA.length; i += 4) {
+      frameA[i] = 88;
+      frameA[i + 1] = 101;
+      frameA[i + 2] = 242;
+      frameA[i + 3] = 255;
+
+      frameB[i] = 35;
+      frameB[i + 1] = 165;
+      frameB[i + 2] = 90;
+      frameB[i + 3] = 255;
+    }
+
+    final gif = Gif89aEncoder.encodeFrames(
+      width: 8,
+      height: 8,
+      rgbaFrames: [frameA, frameB],
+    );
+
+    expect(ascii.decode(gif.sublist(0, 6)), 'GIF89a');
+    expect(gif.last, 0x3B);
+    expect(latin1.decode(gif).contains('NETSCAPE2.0'), isTrue);
+
+    final parsed = CustomEmojiAsset.parseReactionKey(
+      'ce:550e8400:gg_neon:/api/media/abc.gif?exp=999&sig=xyz',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.name, 'gg_neon');
+    expect(parsed.url, '/api/media/abc.gif?exp=999&sig=xyz');
+  });
+
+  test('SavedAccount preserves remembered profile when session expires and falls back to @handle loginIdentifier', () {
+    final active = SavedAccount.fromJson({
+      'token': 'jwt_token_123',
+      'user': {
+        'id': 'u-leruya',
+        'displayName': 'Leruya',
+        'handle': 'leruya',
+        'avatarColor': '#5865F2',
+        'email': 'leandro.tq02@gmail.com',
+      },
+    });
+    expect(active.hasActiveSession, isTrue);
+    expect(active.loginIdentifier, 'leandro.tq02@gmail.com');
+
+    final downgraded = SavedAccount.fromJson(active.withoutToken().toJson());
+    expect(downgraded.hasActiveSession, isFalse);
+    expect(downgraded.user.id, 'u-leruya');
+    expect(downgraded.loginIdentifier, 'leandro.tq02@gmail.com');
+
+    final legacyNoEmail = SavedAccount.fromJson({
+      'token': '',
+      'user': {
+        'id': 'u-legacy',
+        'displayName': 'Leruya',
+        'handle': 'leruya',
+      },
+    });
+    expect(legacyNoEmail.loginIdentifier, '@leruya');
+  });
+}

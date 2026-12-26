@@ -1,0 +1,55 @@
+# Render.com 100% Free 24/7 Cloud Blueprint for VoxGuild
+# Stack: Elixir Phoenix (API & Chat) + Go pion/webrtc (Voice/Video SFU) + Neon.tech (Serverless PostgreSQL)
+
+services:
+  - type: web
+    name: voxguild-api
+    runtime: docker
+    plan: free
+    rootDir: backend-elixir
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Cole aqui sua Connection String postgresql://... do Neon.tech!
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTERNAL_SHARED_SECRET
+        value: voxguild_cloud_internal_hmac_9f4b2c8e1d7a6f305b8c2e4a9d1f7b3e
+      - key: VOICE_SFU_PUBLIC_WS_URL
+        value: wss://voxguild-voice.onrender.com/ws/voice
+      - key: VOICE_SFU_INTERNAL_URL
+        value: https://voxguild-voice.onrender.com
+      - key: SFU_STUN_URLS
+        value: stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
+      - key: TURN_URLS
+        sync: false # (Recomendado p/ Voz no Render Free) Cole URL TURN grátis do Metered.ca ou Cloudflare TURN
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
+
+  - type: web
+    name: voxguild-voice
+    runtime: docker
+    plan: free
+    rootDir: voice-go
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: SFU_ENV
+        value: prod
+      - key: INTERNAL_SHARED_SECRET
+        value: voxguild_cloud_internal_hmac_9f4b2c8e1d7a6f305b8c2e4a9d1f7b3e
+      - key: SFU_ELIXIR_WEBHOOK_URL
+        value: https://voxguild-api.onrender.com/internal/voice/events
+      - key: SFU_STUN_URLS
+        value: stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
+      - key: TURN_URLS
+        sync: false # Mesma URL TURN grátis do Metered.ca ou Cloudflare TURN
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false

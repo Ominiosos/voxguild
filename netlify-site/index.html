@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxGuild — Download & Comunidade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 20% 0%, #242947 0%, #141519 55%, #0E0F12 100%);
+      color: #F2F3F5;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .shell {
+      max-width: 580px;
+      width: 100%;
+      background: #1E1F22;
+      border: 1px solid #35373C;
+      border-radius: 18px;
+      padding: 36px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(88, 101, 242, 0.16);
+      border: 1px solid rgba(88, 101, 242, 0.45);
+      color: #B9C2FF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 99px;
+      margin-bottom: 18px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #F0B232;
+    }
+    .dot.online { background: #23A55A; }
+    h1 { font-size: 32px; letter-spacing: -0.6px; margin-bottom: 10px; }
+    p.lead { color: #B5BAC1; font-size: 15px; line-height: 1.55; margin-bottom: 22px; }
+    .box {
+      background: #111214;
+      border: 1px solid #2B2D31;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #B5BAC1;
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #949BA4;
+      letter-spacing: 0.4px;
+      margin-bottom: 6px;
+    }
+    .srv-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    input {
+      flex: 1;
+      background: #111214;
+      border: 1px solid #35373C;
+      color: #F2F3F5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+    }
+    button.check {
+      background: #35373C;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    a.dl-btn {
+      display: block;
+      text-align: center;
+      background: #5865F2;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 15.5px;
+      padding: 15px 20px;
+      border-radius: 10px;
+      transition: background 0.15s;
+    }
+    a.dl-btn:hover { background: #4752C4; }
+    .hint { text-align: center; font-size: 12px; color: #949BA4; margin-top: 14px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="pill">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">VoxGuild Windows Desktop</span>
+    </div>
+    <h1>Baixar VoxGuild para PC</h1>
+    <p class="lead">
+      Salas de voz e vídeo em tempo real (Go WebRTC), servidores personalizados e chat instantâneo (Elixir + Neon PostgreSQL) com atualizações automáticas.
+    </p>
+
+    <label for="apiUrl">ENDEREÇO DO SERVIDOR VOXGUILD</label>
+    <div class="srv-row">
+      <input id="apiUrl" type="text" value="https://voxguild-api.onrender.com" placeholder="https://seu-servidor.onrender.com ou trycloudflare.com" />
+      <button class="check" onclick="probeServer()">Conectar</button>
+    </div>
+
+    <div id="releaseBox" class="box">
+      Informe ou confirme o endereço do servidor acima para baixar o pacote Windows já pré-configurado na última versão.
+    </div>
+
+    <a id="downloadBtn" class="dl-btn" href="#" onclick="handleDownload(event)">
+      ⬇ Baixar Última Versão Windows (.zip)
+    </a>
+    <div class="hint">
+      Extraia o arquivo .zip e abra <strong>voxguild.exe</strong>. Quando novas atualizações saírem, o próprio aplicativo atualiza em 1 clique!
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const apiInput = document.getElementById('apiUrl');
+    if (params.get('server')) {
+      apiInput.value = params.get('server');
+    }
+
+    let resolvedDownloadUrl = '';
+
+    async function probeServer() {
+      const base = apiInput.value.trim().replace(/\/+$/, '');
+      const dot = document.getElementById('statusDot');
+      const txt = document.getElementById('statusText');
+      const box = document.getElementById('releaseBox');
+      const btn = document.getElementById('downloadBtn');
+
+      if (!base) return;
+      txt.textContent = 'Verificando servidor...';
+      try {
+        const res = await fetch(base + '/api/releases/latest');
+        const data = await res.json();
+        dot.classList.add('online');
+        if (data.available) {
+          txt.textContent = 'Servidor Online • v' + data.version;
+          const mb = data.sizeBytes ? (data.sizeBytes / 1048576).toFixed(1) + ' MB' : '';
+          resolvedDownloadUrl = data.downloadPath ? (base + data.downloadPath) : data.downloadUrl;
+          btn.href = resolvedDownloadUrl;
+          btn.textContent = '⬇ Baixar VoxGuild v' + data.version + ' (' + mb + ')';
+          box.innerHTML = '<strong>Novidades v' + data.version + ':</strong><br/>' + (data.releaseNotes || 'Pronto para instalar.');
+        } else {
+          txt.textContent = 'Servidor Online';
+          resolvedDownloadUrl = base + '/download';
+          btn.href = resolvedDownloadUrl;
+          box.textContent = 'Servidor conectado! Clique abaixo para abrir o portal de download.';
+        }
+      } catch (e) {
+        dot.classList.remove('online');
+        txt.textContent = 'Aguardando conexão com o servidor';
+        resolvedDownloadUrl = base + '/download';
+        btn.href = resolvedDownloadUrl;
+        box.textContent = 'Não foi possível consultar /api/releases/latest agora (o servidor gratuito pode estar acordando em ~25s). Clique no botão abaixo para abrir direto!';
+      }
+    }
+
+    function handleDownload(e) {
+      if (!resolvedDownloadUrl) {
+        e.preventDefault();
+        const base = apiInput.value.trim().replace(/\/+$/, '');
+        if (base) window.location.href = base + '/download';
+      }
+    }
+
+    probeServer();
+  </script>
+</body>
+</html>

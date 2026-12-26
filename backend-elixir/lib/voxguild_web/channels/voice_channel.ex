@@ -1,0 +1,126 @@
+defmodule VoxGuildWeb.VoiceChannel do
+  use VoxGuildWeb, :channel
+  alias VoxGuild.Communities
+  alias VoxGuildWeb.Presence
+
+  @impl true
+  def join("voice:" <> channel_id, payload, socket) do
+    user = socket.assigns.current_user
+
+    with %{} = channel <- Communities.get_channel(channel_id),
+         true <- channel.type == "VOICE",
+         %{} = member <- Communities.get_member(channel.server_id, user.id) do
+      socket =
+        socket
+        |> assign(:channel_id, channel_id)
+        |> assign(:server_id, channel.server_id)
+        |> assign(:role_color, member.role && member.role.color_hex)
+        |> assign(:initial_muted, payload["muted"] == true)
+        |> assign(:initial_ptt, payload["pttMode"] == true)
+
+      send(self(), :after_join)
+      {:ok, socket}
+    else
+      _ -> {:error, %{reason: "forbidden"}}
+    end
+  end
+
+  @impl true
+  def handle_info(:after_join, socket) do
+    user = socket.assigns.current_user
+
+    {:ok, _} =
+      Presence.track(socket, user.id, %{
+        userId: user.id,
+        displayName: user.display_name,
+        avatarColor: user.avatar_color,
+        roleColor: socket.assigns.role_color,
+        muted: socket.assigns.initial_muted,
+        deafened: false,
+        speaking: false,
+        pttMode: socket.assigns.initial_ptt,
+        cameraOn: false,
+        screenSharing: false,
+        audioLevel: 0,
+        joinedAt: System.system_time(:second)
+      })
+
+    push(socket, "presence_state", Presence.list(socket))
+    broadcast_room_summary(socket)
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_in("voice_state", payload, socket) do
+    user = socket.assigns.current_user
+
+    Presence.update(socket, user.id, fn meta ->
+      meta
+      |> maybe_put(:muted, payload["muted"])
+      |> maybe_put(:deafened, payload["deafened"])
+      |> maybe_put(:speaking, payload["speaking"])
+      |> maybe_put(:pttMode, payload["pttMode"])
+      |> maybe_put(:cameraOn, payload["cameraOn"])
+      |> maybe_put(:screenSharing, payload["screenSharing"])
+      |> maybe_put(:audioLevel, payload["audioLevel"])
+    end)
+
+    broadcast!(socket, "participant_state", %{
+      userId: user.id,
+      muted: payload["muted"],
+      deafened: payload["deafened"],
+      speaking: payload["speaking"],
+      pttMode: payload["pttMode"],
+      cameraOn: payload["cameraOn"],
+      screenSharing: payload["screenSharing"],
+      audioLevel: payload["audioLevel"]
+    })
+
+    broadcast_room_summary(socket)
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_in("signal", payload, socket) do
+    user = socket.assigns.current_user
+
+    broadcast_from!(socket, "signal", %{
+      fromUserId: user.id,
+      toUserId: payload["toUserId"],
+      type: payload["type"],
+      data: payload["data"]
+    })
+
+    {:noreply, socket}
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    if user = socket.assigns[:current_user] do
+      Presence.untrack(socket, user.id)
+    end
+
+    broadcast_room_summary(socket)
+    :ok
+  end
+
+  defp broadcast_room_summary(socket) do
+    server_id = socket.assigns[:server_id]
+    channel_id = socket.assigns[:channel_id]
+
+    if server_id && channel_id do
+      participants =
+        Presence.list("voice:#{channel_id}")
+        |> Enum.map(fn {_uid, %{metas: [meta | _]}} -> meta end)
+
+      VoxGuildWeb.Endpoint.broadcast("server:#{server_id}", "voice_room_updated", %{
+        channelId: channel_id,
+        serverId: server_id,
+        participants: participants
+      })
+    end
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, val), do: Map.put(map, key, val)
+end
