@@ -1,0 +1,8 @@
+[build]
+  publish = "netlify-site"
+
+[[headers]]
+  for = "/releases/latest.json"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Access-Control-Allow-Origin = "*"

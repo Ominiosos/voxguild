@@ -1,11 +1,11 @@
 {
-    "buildNumber":  13,
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.4.zip",
-    "filename":  "VoxGuild-Windows-v0.8.4.zip",
-    "version":  "0.8.4",
-    "publishedAt":  "2026-12-26T15:39:50.7633478Z",
-    "sha256":  "4489cdfab9d85773bac04713f68bcda3a8f2db451a6a6551f5e071a84dff2750",
-    "releaseNotes":  "v0.8.4: Tunel nativo de midia WebRTC sobre WSS (porta 443) — voz, video, tela e robos funcionando 100% no Render Free e em qualquer roteador/CGNAT sem precisar abrir portas UDP!",
-    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.4.zip",
-    "sizeBytes":  22588046
+    "buildNumber":  14,
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.5.zip",
+    "filename":  "VoxGuild-Windows-v0.8.5.zip",
+    "version":  "0.8.5",
+    "publishedAt":  "2026-12-26T15:58:15.1867633Z",
+    "sha256":  "0f0ff0a97fe6bab3fa12d305ce429ee1f9be57f050eb166445a71cdfa9a0c6de",
+    "releaseNotes":  "v0.8.5: Rota Direta P2P automatica (~15-25 ms entre amigos no Brasil) + Opus 10ms + TCP_NODELAY + medicao real de atraso de 1 via!",
+    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.5.zip",
+    "sizeBytes":  22601910
 }

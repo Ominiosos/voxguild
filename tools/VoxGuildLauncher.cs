@@ -106,7 +106,13 @@ namespace VoxGuildLauncher
                 }
 
                 string destFile = Path.Combine(destDir, fileName);
-                File.Copy(filePath, destFile, true);
+                try
+                {
+                    File.Copy(filePath, destFile, true);
+                }
+                catch
+                {
+                }
             }
 
             foreach (string subDir in Directory.GetDirectories(sourceDir))

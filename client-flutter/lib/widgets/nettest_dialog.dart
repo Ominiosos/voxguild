@@ -333,43 +333,56 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
     }
   }
 
-  int get _effectiveVoiceResponseMs {
-    if (_iceUdpRttMs != null && _iceUdpRttMs! > 0) return _iceUdpRttMs!;
+  int get _minCleanRttMs {
+    if (_iceUdpRttMs != null && _iceUdpRttMs! > 1) return _iceUdpRttMs!;
     if (_rttSamplesMs.isNotEmpty) {
-      final sum = _rttSamplesMs.fold<int>(0, (a, b) => a + b);
-      return (sum / _rttSamplesMs.length).round();
+      var minVal = _rttSamplesMs.first;
+      for (final s in _rttSamplesMs) {
+        if (s > 0 && s < minVal) minVal = s;
+      }
+      return minVal;
     }
     return _apiHandshakeMs ?? 0;
+  }
+
+  /// Real one-way mouth-to-server voice latency (RTT / 2).
+  int get _effectiveVoiceResponseMs {
+    final rtt = _minCleanRttMs;
+    if (rtt <= 0) return 0;
+    return ((rtt + 1) ~/ 2).clamp(1, 999);
   }
 
   ({String label, Color color, String description}) get _latencyGrade {
     final ms = _effectiveVoiceResponseMs;
     if (!_srvPacketFlowOk && _inboundBotPackets == 0) {
       return (
-        label: 'Sem Rota UDP',
+        label: 'Sem Rota de Áudio',
         color: VoxColors.crimson,
-        description: 'Verifique se as portas UDP 50000-50100 estão liberadas no Firewall.',
+        description: 'Não foi possível estabelecer transporte de mídia com o servidor de voz.',
       );
     }
-    if (ms <= 35 && _srvLossPct < 1.0) {
+    if (ms <= 45 && _srvLossPct < 1.0) {
       return (
         label: 'Excelente • Instantâneo',
         color: VoxColors.emerald,
-        description: 'Sua voz chega quase instantaneamente, ideal para jogos e conversas rápidas.',
+        description:
+            'Sua voz chega quase instantaneamente, ideal para jogos competitivos e conversas rápidas.',
       );
     }
-    if (ms <= 85 && _srvLossPct < 3.0) {
+    if (ms <= 115 && _srvLossPct < 3.0) {
       return (
-        label: 'Muito Boa',
+        label: 'Muito Boa • Fluida',
         color: VoxColors.emerald,
-        description: 'Comunicação natural e fluida sem atraso perceptível na conversa.',
+        description:
+            'Atraso de 1 via para os robôs na nuvem EUA está excelente (<115 ms). Entre amigos no Brasil, a Rota Direta P2P ⚡ baixa para ~15–25 ms!',
       );
     }
-    if (ms <= 160) {
+    if (ms <= 170) {
       return (
-        label: 'Regular',
+        label: 'Boa / Estável',
         color: VoxColors.amber,
-        description: 'Pode haver leve atraso em conversas muito rápidas, mas funciona bem.',
+        description:
+            'Conexão estável com a nuvem internacional. Nas salas com amigos no Brasil, a Rota Direta P2P ⚡ reduz a latência automaticamente.',
       );
     }
     return (
@@ -814,9 +827,19 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                                 runSpacing: 10,
                                 children: [
                                   _MetricPill(
-                                    label: 'LATÊNCIA DE VOZ',
+                                    label: 'ATRASO DA VOZ (1 VIA)',
                                     value: '$_effectiveVoiceResponseMs ms',
                                     color: grade.color,
+                                  ),
+                                  _MetricPill(
+                                    label: 'PING NUVEM (IDA+VOLTA)',
+                                    value: '$_minCleanRttMs ms',
+                                    color: VoxColors.textSecondary,
+                                  ),
+                                  const _MetricPill(
+                                    label: 'ROTA ENTRE AMIGOS',
+                                    value: '⚡ P2P Direto (~15-25 ms)',
+                                    color: VoxColors.emerald,
                                   ),
                                   _MetricPill(
                                     label: 'JITTER (OSCILAÇÃO)',

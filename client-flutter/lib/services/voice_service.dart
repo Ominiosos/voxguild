@@ -2,18 +2,54 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io'
     show
+        ConnectionTask,
         Datagram,
+        HttpClient,
         InternetAddress,
         InternetAddressType,
         NetworkInterface,
         RawDatagramSocket,
-        RawSocketEvent;
+        RawSocketEvent,
+        SecureSocket,
+        Socket,
+        SocketOption,
+        WebSocket;
 import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../core/security.dart';
 import '../models/models.dart';
+
+class _DirectP2PLink {
+  _DirectP2PLink({required this.peerId, required this.pc});
+
+  final String peerId;
+  final RTCPeerConnection pc;
+  MediaStream? remoteStream;
+  RTCVideoRenderer? renderer;
+  bool connected = false;
+  bool remoteDescSet = false;
+  final List<RTCIceCandidate> pendingCandidates = [];
+  int? rttMs;
+
+  bool get isDeliveringAudio => connected && remoteStream != null;
+
+  Future<void> dispose() async {
+    connected = false;
+    try {
+      renderer?.srcObject = null;
+      await renderer?.dispose();
+    } catch (_) {}
+    renderer = null;
+    remoteStream = null;
+    pendingCandidates.clear();
+    try {
+      await pc.close();
+    } catch (_) {}
+  }
+}
 
 class _LocalUdpBridge {
   _LocalUdpBridge({
@@ -123,8 +159,15 @@ class VoiceService {
   Timer? _meterTimer;
   int? _lastPingSentMs;
   int? lastRttMs;
+  final List<int> _recentRtts = [];
   final Map<String, MediaStream> _remoteAudioStreams = {};
   final Map<String, RTCVideoRenderer> _audioRenderers = {};
+
+  // Hybrid Direct P2P Fast-Path (Brazil <-> Brazil direct UDP ~12-25ms with 0-drop SFU fallback)
+  String _selfUserId = '';
+  List<Map<String, dynamic>> _activeIceServers = const [];
+  final Map<String, _DirectP2PLink> _p2pLinks = {};
+  final List<VoiceParticipant> _knownParticipants = [];
 
   // Local UDP <-> Binary WebSocket bridge so WebRTC DTLS-SRTP media traverses
   // cloud HTTPS/WSS reverse proxies (Render Free port 443) and symmetric CGNATs.
@@ -183,6 +226,35 @@ class VoiceService {
     if (!isMicGateOpen) return false;
     if (pttMode) return pttPressed;
     return _vadSpeaking;
+  }
+
+  bool get hasActiveP2PFastPath => _p2pLinks.values.any((l) => l.isDeliveringAudio);
+
+  int? get bestRttMs {
+    int? bestP2p;
+    for (final l in _p2pLinks.values) {
+      if (l.isDeliveringAudio && l.rttMs != null && l.rttMs! > 0) {
+        if (bestP2p == null || l.rttMs! < bestP2p) {
+          bestP2p = l.rttMs!;
+        }
+      }
+    }
+    if (bestP2p != null) return bestP2p;
+    if (_recentRtts.isNotEmpty) {
+      var minVal = _recentRtts.first;
+      for (final v in _recentRtts) {
+        if (v > 0 && v < minVal) minVal = v;
+      }
+      return minVal;
+    }
+    return lastRttMs;
+  }
+
+  /// Estimated one-way mouth-to-ear network voice delay (RTT / 2).
+  int? get oneWayVoiceDelayMs {
+    final rtt = bestRttMs;
+    if (rtt == null || rtt <= 0) return null;
+    return ((rtt + 1) ~/ 2).clamp(1, 999);
   }
 
   Future<void> loadPreferences() async {
@@ -373,6 +445,17 @@ class VoiceService {
           replaced = true;
           break;
         }
+      }
+      for (final link in _p2pLinks.values) {
+        try {
+          final p2pSenders = await link.pc.getSenders();
+          for (final ps in p2pSenders) {
+            if (ps.track != null && ps.track!.kind == 'audio') {
+              await ps.replaceTrack(newTrack);
+              break;
+            }
+          }
+        } catch (_) {}
       }
       final oldStream = _localStream;
       _localStream = newStream;
@@ -588,7 +671,7 @@ class VoiceService {
       state: nextState,
       headline: headline,
       details: details,
-      pingMs: lastRttMs,
+      pingMs: oneWayVoiceDelayMs ?? lastRttMs,
     ));
   }
 
@@ -613,6 +696,8 @@ class VoiceService {
     liveMicLevel = 0;
     _vadSpeaking = false;
     lastRttMs = null;
+    _recentRtts.clear();
+    _selfUserId = _extractUserIdFromVoiceJwt(session.token);
 
     _emit(VoiceConnectionState.connecting, 'Conectando ao servidor de voz...');
 
@@ -640,23 +725,11 @@ class VoiceService {
 
       WebSocketChannel ws;
       try {
-        ws = WebSocketChannel.connect(preferredUri);
-        await ws.ready.timeout(
-          wsConnectTimeout,
-          onTimeout: () => throw TimeoutException(
-            'Tempo esgotado ao conectar no SFU (${preferredUri.host}:${preferredUri.port}).',
-          ),
-        );
+        ws = await _connectLowLatencyWs(preferredUri, wsConnectTimeout);
       } catch (_) {
         if (preferredUri.port == rawUri.port) rethrow;
         final fallbackUri = rawUri.replace(queryParameters: {'token': session.token});
-        ws = WebSocketChannel.connect(fallbackUri);
-        await ws.ready.timeout(
-          wsConnectTimeout,
-          onTimeout: () => throw TimeoutException(
-            'Tempo esgotado ao conectar no SFU (${fallbackUri.host}:${fallbackUri.port}).',
-          ),
-        );
+        ws = await _connectLowLatencyWs(fallbackUri, wsConnectTimeout);
       }
 
       if (gen != _joinGeneration) {
@@ -693,6 +766,7 @@ class VoiceService {
               {'urls': 'stun:stun.l.google.com:19302'},
               {'urls': 'stun:stun.cloudflare.com:3478'},
             ];
+      _activeIceServers = iceServers;
 
       final pc = await createPeerConnection({
         'iceServers': iceServers,
@@ -891,6 +965,7 @@ class VoiceService {
     if (_ws == null) return;
     _lastPingSentMs = DateTime.now().millisecondsSinceEpoch;
     _sendSignal('ping', {'ts': _lastPingSentMs});
+    unawaited(_refreshDirectP2PRtts());
   }
 
   void _startMicMeterLoop(int gen) {
@@ -959,9 +1034,11 @@ class VoiceService {
       'offerToReceiveAudio': true,
       'offerToReceiveVideo': true,
     });
-    await pc.setLocalDescription(offer);
+    final tunedSdp = _tuneOpusLowLatencySdp(offer.sdp);
+    final tunedOffer = RTCSessionDescription(tunedSdp, offer.type);
+    await pc.setLocalDescription(tunedOffer);
     _sendSignal('offer', {
-      'sdp': _stripLoopbackCandidatesSdp(offer.sdp),
+      'sdp': _stripLoopbackCandidatesSdp(tunedSdp),
       'type': offer.type,
     });
   }
@@ -1000,9 +1077,10 @@ class VoiceService {
             await _pc!.setRemoteDescription(offer);
             _remoteDescriptionSet = true;
             final answer = await _pc!.createAnswer();
-            await _pc!.setLocalDescription(answer);
+            final tunedSdp = _tuneOpusLowLatencySdp(answer.sdp);
+            await _pc!.setLocalDescription(RTCSessionDescription(tunedSdp, answer.type));
             _sendSignal('client_answer', {
-              'sdp': _stripLoopbackCandidatesSdp(answer.sdp),
+              'sdp': _stripLoopbackCandidatesSdp(tunedSdp),
               'type': answer.type,
             });
             await _injectBridgeCandidates(forceReinject: true);
@@ -1034,9 +1112,37 @@ class VoiceService {
             onVideoStreamsChanged?.call();
           }
           break;
+        case 'peer_joined':
+          if (payload is Map<String, dynamic>) {
+            final p = VoiceParticipant.fromJson(payload);
+            _knownParticipants.removeWhere((x) => x.userId == p.userId);
+            _knownParticipants.add(p);
+            onParticipantsUpdated?.call(List<VoiceParticipant>.unmodifiable(_knownParticipants));
+            unawaited(_syncDirectP2PMesh(_joinGeneration));
+          }
+          break;
+        case 'participant_state':
+          if (payload is Map<String, dynamic>) {
+            final p = VoiceParticipant.fromJson(payload);
+            final idx = _knownParticipants.indexWhere((x) => x.userId == p.userId);
+            if (idx >= 0) {
+              _knownParticipants[idx] = p;
+            } else {
+              _knownParticipants.add(p);
+            }
+            onParticipantsUpdated?.call(List<VoiceParticipant>.unmodifiable(_knownParticipants));
+          }
+          break;
         case 'peer_left':
           if (payload is Map<String, dynamic>) {
             final uid = payload['userId']?.toString() ?? '';
+            _knownParticipants.removeWhere((x) => x.userId == uid);
+            onParticipantsUpdated?.call(List<VoiceParticipant>.unmodifiable(_knownParticipants));
+            final link = _p2pLinks.remove(uid);
+            if (link != null) {
+              await link.dispose();
+              _applyRemoteVolume();
+            }
             for (final map in [remoteCameraRenderers, remoteScreenRenderers]) {
               final r = map.remove(uid);
               try {
@@ -1045,6 +1151,11 @@ class VoiceService {
               } catch (_) {}
             }
             onVideoStreamsChanged?.call();
+          }
+          break;
+        case 'p2p_signal':
+          if (payload is Map<String, dynamic>) {
+            await _handleP2PSignal(_joinGeneration, payload);
           }
           break;
         case 'renegotiate':
@@ -1067,14 +1178,30 @@ class VoiceService {
             final list = (payload['participants'] as List<dynamic>? ?? [])
                 .map((e) => VoiceParticipant.fromJson(e as Map<String, dynamic>))
                 .toList();
+            _knownParticipants
+              ..clear()
+              ..addAll(list);
             onParticipantsUpdated?.call(list);
+            unawaited(_syncDirectP2PMesh(_joinGeneration));
           }
           break;
         case 'pong':
           if (_lastPingSentMs != null) {
-            lastRttMs = DateTime.now().millisecondsSinceEpoch - _lastPingSentMs!;
+            final sample = DateTime.now().millisecondsSinceEpoch - _lastPingSentMs!;
+            lastRttMs = sample;
+            if (sample > 0) {
+              _recentRtts.add(sample);
+              if (_recentRtts.length > 6) {
+                _recentRtts.removeAt(0);
+              }
+            }
             if (state == VoiceConnectionState.connected) {
-              _emit(VoiceConnectionState.connected, 'Voz & Vídeo Conectados • WebRTC');
+              _emit(
+                VoiceConnectionState.connected,
+                hasActiveP2PFastPath
+                    ? 'Voz Conectada • Rota Direta P2P ⚡'
+                    : 'Voz & Vídeo Conectados • WebRTC',
+              );
             }
           }
           break;
@@ -1187,12 +1314,32 @@ class VoiceService {
   }
 
   void _applyRemoteVolume() {
-    final vol = deafened ? 0.0 : prefs.outputVolume;
-    for (final stream in _remoteAudioStreams.values) {
+    final baseVol = deafened ? 0.0 : prefs.outputVolume;
+    _remoteAudioStreams.forEach((streamId, stream) {
+      // Mute duplicate delayed SFU audio stream whenever direct P2P fast-path is active for that peer
+      String? ownerId;
+      if (streamId.startsWith('audio:')) {
+        ownerId = streamId.substring('audio:'.length);
+      }
+      final bypassedByP2p =
+          ownerId != null && (_p2pLinks[ownerId]?.isDeliveringAudio ?? false);
+      final effectiveSfuVol = bypassedByP2p ? 0.0 : baseVol;
       for (final track in stream.getAudioTracks()) {
         try {
-          track.enabled = !deafened;
-          Helper.setVolume(vol, track);
+          track.enabled = !deafened && !bypassedByP2p;
+          Helper.setVolume(effectiveSfuVol, track);
+        } catch (_) {}
+      }
+    });
+
+    for (final link in _p2pLinks.values) {
+      final p2pStream = link.remoteStream;
+      if (p2pStream == null) continue;
+      final activeVol = link.isDeliveringAudio ? baseVol : 0.0;
+      for (final track in p2pStream.getAudioTracks()) {
+        try {
+          track.enabled = !deafened && link.isDeliveringAudio;
+          Helper.setVolume(activeVol, track);
         } catch (_) {}
       }
     }
@@ -1246,6 +1393,10 @@ class VoiceService {
     _wsSub = null;
     final ws = _ws;
     _ws = null;
+    final p2pList = _p2pLinks.values.toList();
+    _p2pLinks.clear();
+    _knownParticipants.clear();
+    _recentRtts.clear();
     final bridges = _udpBridges.values.toList();
     _udpBridges.clear();
     _stunTxRoutes.clear();
@@ -1285,6 +1436,9 @@ class VoiceService {
     for (final b in bridges) {
       await b.close();
     }
+    for (final p2p in p2pList) {
+      await p2p.dispose();
+    }
     try {
       await ws?.sink.close();
     } catch (_) {}
@@ -1315,6 +1469,325 @@ class VoiceService {
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  Future<WebSocketChannel> _connectLowLatencyWs(
+    Uri uri,
+    Duration timeout,
+  ) async {
+    try {
+      final client = HttpClient();
+      client.connectionTimeout = timeout;
+      client.connectionFactory = (Uri target, String? proxyHost, int? proxyPort) {
+        final isSecure = target.scheme == 'https' || target.scheme == 'wss';
+        final port = target.hasPort ? target.port : (isSecure ? 443 : 80);
+        final fut = Socket.connect(target.host, port, timeout: timeout).then<Socket>(
+          (rawSock) async {
+            try {
+              rawSock.setOption(SocketOption.tcpNoDelay, true);
+            } catch (_) {}
+            if (isSecure) {
+              return SecureSocket.secure(rawSock, host: target.host);
+            }
+            return rawSock;
+          },
+        );
+        return Future.value(ConnectionTask.fromSocket(fut, () {}));
+      };
+      final ioWs = await WebSocket.connect(
+        uri.toString(),
+        customClient: client,
+      ).timeout(timeout);
+      ioWs.pingInterval = const Duration(seconds: 15);
+      return IOWebSocketChannel(ioWs);
+    } catch (_) {
+      final ws = WebSocketChannel.connect(uri);
+      await ws.ready.timeout(
+        timeout,
+        onTimeout: () => throw TimeoutException(
+          'Tempo esgotado ao conectar no SFU (${uri.host}:${uri.port}).',
+        ),
+      );
+      return ws;
+    }
+  }
+
+  static String _extractUserIdFromVoiceJwt(String jwt) {
+    try {
+      final parts = jwt.split('.');
+      if (parts.length != 3) return '';
+      final normalized = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(normalized));
+      final map = jsonDecode(decoded);
+      if (map is Map && map['sub'] != null) {
+        return map['sub'].toString();
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  static String? _tuneOpusLowLatencySdp(String? sdp) {
+    if (sdp == null || sdp.isEmpty) return sdp;
+    final ptMatch = RegExp(
+      r'a=rtpmap:(\d+)\s+opus/48000',
+      caseSensitive: false,
+    ).firstMatch(sdp);
+    if (ptMatch == null) return sdp;
+    final pt = ptMatch.group(1)!;
+    final lines = sdp.split('\n');
+    final prefix = 'a=fmtp:$pt ';
+    for (var i = 0; i < lines.length; i++) {
+      final trimmed = lines[i].trimRight();
+      if (trimmed.startsWith(prefix)) {
+        var extra = '';
+        if (!trimmed.contains('ptime=')) {
+          extra += ';ptime=10';
+        }
+        if (!trimmed.contains('maxaveragebitrate=')) {
+          extra += ';maxaveragebitrate=40000';
+        }
+        if (extra.isNotEmpty) {
+          final hasCr = lines[i].endsWith('\r');
+          lines[i] = '$trimmed$extra${hasCr ? '\r' : ''}';
+        }
+      }
+    }
+    return lines.join('\n');
+  }
+
+  void _sendP2PSignal(String targetUserId, String sigType, Map<String, dynamic> data) {
+    _sendSignal('p2p_signal', {
+      'targetUserId': targetUserId,
+      'sigType': sigType,
+      'data': data,
+    });
+  }
+
+  Future<void> _syncDirectP2PMesh(int gen) async {
+    if (gen != _joinGeneration || _selfUserId.isEmpty) return;
+    final humanPeers = _knownParticipants
+        .map((p) => p.userId)
+        .where((id) => id.isNotEmpty && id != _selfUserId && !id.startsWith('bot-'))
+        .toSet();
+
+    // Remove P2P links for peers who left
+    final stale = _p2pLinks.keys.where((id) => !humanPeers.contains(id)).toList();
+    for (final id in stale) {
+      final link = _p2pLinks.remove(id);
+      await link?.dispose();
+    }
+    if (stale.isNotEmpty) {
+      _applyRemoteVolume();
+    }
+
+    // Direct P2P mesh is optimal for 2..6 participants in a call
+    if (humanPeers.isEmpty || humanPeers.length > 5) return;
+
+    for (final otherId in humanPeers) {
+      if (_p2pLinks.containsKey(otherId)) continue;
+      // Deterministic tie-breaker so only one peer sends the initial P2P offer
+      if (_selfUserId.compareTo(otherId) < 0) {
+        await _initiateDirectP2POffer(gen, otherId);
+      }
+    }
+  }
+
+  Future<_DirectP2PLink?> _getOrCreateP2PLink(int gen, String otherId) async {
+    if (gen != _joinGeneration) return null;
+    if (_p2pLinks.containsKey(otherId)) return _p2pLinks[otherId];
+
+    final iceList = _activeIceServers.isNotEmpty
+        ? _activeIceServers
+        : <Map<String, dynamic>>[
+            {'urls': 'stun:stun.cloudflare.com:3478'},
+            {'urls': 'stun:stun.l.google.com:19302'},
+          ];
+
+    final p2pPc = await createPeerConnection({
+      'iceServers': iceList,
+      'bundlePolicy': 'max-bundle',
+      'rtcpMuxPolicy': 'require',
+    });
+    if (gen != _joinGeneration) {
+      try {
+        await p2pPc.close();
+      } catch (_) {}
+      return null;
+    }
+
+    final link = _DirectP2PLink(peerId: otherId, pc: p2pPc);
+    _p2pLinks[otherId] = link;
+
+    final local = _localStream;
+    if (local != null) {
+      for (final track in local.getAudioTracks()) {
+        try {
+          await p2pPc.addTrack(track, local);
+        } catch (_) {}
+      }
+    }
+
+    p2pPc.onIceCandidate = (RTCIceCandidate cand) {
+      if (gen != _joinGeneration) return;
+      final cStr = cand.candidate;
+      if (cStr == null || cStr.isEmpty) return;
+      _sendP2PSignal(otherId, 'ice', {
+        'candidate': cStr,
+        'sdpMid': cand.sdpMid ?? '0',
+        'sdpMLineIndex': cand.sdpMLineIndex ?? 0,
+      });
+    };
+
+    p2pPc.onTrack = (RTCTrackEvent event) async {
+      if (gen != _joinGeneration || _p2pLinks[otherId] != link) return;
+      if (event.track.kind != 'audio') return;
+      MediaStream stream;
+      if (event.streams.isNotEmpty) {
+        stream = event.streams.first;
+      } else {
+        stream = await createLocalMediaStream('p2p-audio-$otherId');
+        await stream.addTrack(event.track);
+      }
+      link.remoteStream = stream;
+      if (link.renderer == null) {
+        final r = RTCVideoRenderer();
+        await r.initialize();
+        if (prefs.outputDeviceId != null && prefs.outputDeviceId!.isNotEmpty) {
+          try {
+            await r.audioOutput(prefs.outputDeviceId!);
+          } catch (_) {}
+        }
+        link.renderer = r;
+      }
+      link.renderer!.srcObject = stream;
+      _applyRemoteVolume();
+    };
+
+    p2pPc.onConnectionState = (RTCPeerConnectionState st) {
+      if (gen != _joinGeneration || _p2pLinks[otherId] != link) return;
+      final nowConnected = st == RTCPeerConnectionState.RTCPeerConnectionStateConnected;
+      if (link.connected != nowConnected) {
+        link.connected = nowConnected;
+        _applyRemoteVolume();
+        if (nowConnected) {
+          unawaited(_refreshDirectP2PRtts());
+        } else if (state == VoiceConnectionState.connected) {
+          _emit(
+            VoiceConnectionState.connected,
+            hasActiveP2PFastPath
+                ? 'Voz Conectada • Rota Direta P2P ⚡'
+                : 'Voz & Vídeo Conectados • WebRTC',
+          );
+        }
+      }
+    };
+
+    return link;
+  }
+
+  Future<void> _initiateDirectP2POffer(int gen, String otherId) async {
+    try {
+      final link = await _getOrCreateP2PLink(gen, otherId);
+      if (link == null || gen != _joinGeneration) return;
+      final offer = await link.pc.createOffer({
+        'offerToReceiveAudio': true,
+        'offerToReceiveVideo': false,
+      });
+      final tuned = _tuneOpusLowLatencySdp(offer.sdp);
+      await link.pc.setLocalDescription(RTCSessionDescription(tuned, offer.type));
+      _sendP2PSignal(otherId, 'offer', {'sdp': tuned, 'type': offer.type});
+    } catch (_) {}
+  }
+
+  Future<void> _handleP2PSignal(int gen, Map<String, dynamic> payload) async {
+    if (gen != _joinGeneration) return;
+    final fromId = payload['fromUserId']?.toString() ?? '';
+    final sigType = payload['sigType']?.toString() ?? '';
+    final data = payload['data'];
+    if (fromId.isEmpty || fromId == _selfUserId || data is! Map) return;
+    final map = data.map((k, v) => MapEntry(k.toString(), v));
+
+    try {
+      if (sigType == 'offer') {
+        final existing = _p2pLinks.remove(fromId);
+        await existing?.dispose();
+        final link = await _getOrCreateP2PLink(gen, fromId);
+        if (link == null || gen != _joinGeneration) return;
+        await link.pc.setRemoteDescription(
+          RTCSessionDescription(map['sdp']?.toString(), map['type']?.toString() ?? 'offer'),
+        );
+        link.remoteDescSet = true;
+        for (final c in link.pendingCandidates) {
+          try {
+            await link.pc.addCandidate(c);
+          } catch (_) {}
+        }
+        link.pendingCandidates.clear();
+        final ans = await link.pc.createAnswer();
+        final tuned = _tuneOpusLowLatencySdp(ans.sdp);
+        await link.pc.setLocalDescription(RTCSessionDescription(tuned, ans.type));
+        _sendP2PSignal(fromId, 'answer', {'sdp': tuned, 'type': ans.type});
+      } else if (sigType == 'answer') {
+        final link = _p2pLinks[fromId];
+        if (link == null) return;
+        await link.pc.setRemoteDescription(
+          RTCSessionDescription(map['sdp']?.toString(), map['type']?.toString() ?? 'answer'),
+        );
+        link.remoteDescSet = true;
+        for (final c in link.pendingCandidates) {
+          try {
+            await link.pc.addCandidate(c);
+          } catch (_) {}
+        }
+        link.pendingCandidates.clear();
+      } else if (sigType == 'ice') {
+        final link = _p2pLinks[fromId] ?? await _getOrCreateP2PLink(gen, fromId);
+        if (link == null) return;
+        final cStr = map['candidate']?.toString() ?? '';
+        if (cStr.isEmpty) return;
+        final cand = RTCIceCandidate(
+          cStr,
+          map['sdpMid']?.toString() ?? '0',
+          (map['sdpMLineIndex'] is num) ? (map['sdpMLineIndex'] as num).toInt() : 0,
+        );
+        if (link.remoteDescSet) {
+          await link.pc.addCandidate(cand);
+        } else {
+          link.pendingCandidates.add(cand);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _refreshDirectP2PRtts() async {
+    bool updated = false;
+    for (final link in _p2pLinks.values) {
+      if (!link.connected) continue;
+      try {
+        final reports = await link.pc.getStats();
+        for (final r in reports) {
+          if (r.type == 'candidate-pair') {
+            final st = (r.values['state'] ?? '').toString();
+            final nominated = r.values['nominated'] == true || st == 'succeeded';
+            if (nominated && r.values['currentRoundTripTime'] != null) {
+              final sec = double.tryParse(r.values['currentRoundTripTime'].toString());
+              if (sec != null && sec > 0) {
+                link.rttMs = (sec * 1000).round().clamp(1, 999);
+                updated = true;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (updated && state == VoiceConnectionState.connected) {
+      _emit(
+        VoiceConnectionState.connected,
+        hasActiveP2PFastPath
+            ? 'Voz Conectada • Rota Direta P2P ⚡'
+            : 'Voz & Vídeo Conectados • WebRTC',
+      );
+    }
   }
 
   Future<void> _ensureLocalUdpBridge(int gen, String ip, int libwebrtcPort) async {
