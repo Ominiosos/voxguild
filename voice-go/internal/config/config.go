@@ -43,12 +43,20 @@ func Load() Config {
 		httpPort = getEnv("PORT", "7880")
 	}
 
+	udpMin := uint16(getEnvInt("SFU_UDP_PORT_MIN", 50000))
+	udpMax := uint16(getEnvInt("SFU_UDP_PORT_MAX", 50100))
+	if env == "prod" && os.Getenv("SFU_UDP_PORT_MIN") == "" {
+		// On cloud PaaS containers (e.g. Render), let the OS allocate from the full ephemeral pool.
+		udpMin = 0
+		udpMax = 0
+	}
+
 	return Config{
 		Env:            env,
 		HTTPPort:       httpPort,
 		PublicIP:       getEnv("SFU_PUBLIC_IP", "127.0.0.1"),
-		UDPPortMin:     uint16(getEnvInt("SFU_UDP_PORT_MIN", 50000)),
-		UDPPortMax:     uint16(getEnvInt("SFU_UDP_PORT_MAX", 50100)),
+		UDPPortMin:     udpMin,
+		UDPPortMax:     udpMax,
 		STUNURLs:       splitCSV(getEnv("SFU_STUN_URLS", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478")),
 		TURNURLs:       splitCSV(getEnv("TURN_URLS", "")),
 		TURNUsername:   getEnv("TURN_USERNAME", ""),

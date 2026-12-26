@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -247,7 +248,53 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 	})
 
 	var writeMu sync.Mutex
+	sendBinary := func(pkt []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		return conn.WriteMessage(websocket.BinaryMessage, pkt)
+	}
+
+	// Per-peer loopback UDP bridge so WebRTC DTLS-SRTP media seamlessly traverses
+	// PaaS HTTPS/WSS load balancers (e.g. Render Free port 443) and symmetric CGNATs
+	// when direct UDP ports 50000-50100 are unreachable.
+	tunnelUDP, tunnelErr := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	tunnelLocalPort := 0
+	if tunnelErr == nil && tunnelUDP != nil {
+		tunnelLocalPort = tunnelUDP.LocalAddr().(*net.UDPAddr).Port
+		defer tunnelUDP.Close()
+	}
+
+	var (
+		tunnelMu         sync.Mutex
+		pionLoopbackAddr *net.UDPAddr
+		pendingTunnelPkt [][]byte
+	)
+
+	if tunnelUDP != nil {
+		go func() {
+			buf := make([]byte, 2048)
+			for {
+				n, _, rErr := tunnelUDP.ReadFromUDP(buf)
+				if rErr != nil {
+					return
+				}
+				if n > 0 {
+					if wErr := sendBinary(buf[:n]); wErr != nil {
+						return
+					}
+				}
+			}
+		}()
+	}
+
 	sendJSON := func(eventType string, payload any) error {
+		if tunnelUDP != nil && (eventType == "answer" || eventType == "sfu_offer") {
+			if sd, ok := payload.(webrtc.SessionDescription); ok {
+				sd.SDP = stripLoopbackCandidatesSDP(sd.SDP)
+				payload = sd
+			}
+		}
 		writeMu.Lock()
 		defer writeMu.Unlock()
 		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -294,8 +341,39 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 		if c == nil {
 			return
 		}
+		if tunnelUDP != nil && c.Address == "127.0.0.1" && c.Protocol == webrtc.ICEProtocolUDP {
+			addr := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(c.Port)}
+			tunnelMu.Lock()
+			if pionLoopbackAddr == nil {
+				pionLoopbackAddr = addr
+			}
+			queued := pendingTunnelPkt
+			pendingTunnelPkt = nil
+			tunnelMu.Unlock()
+			for _, pkt := range queued {
+				_, _ = tunnelUDP.WriteToUDP(pkt, addr)
+			}
+			return
+		}
+		if c.Address == "::1" || (tunnelUDP != nil && c.Address == "127.0.0.1") {
+			return
+		}
 		_ = sendJSON("ice_candidate", c.ToJSON())
 	})
+
+	injectTunnelCandidate := func() {
+		if tunnelUDP == nil || tunnelLocalPort <= 0 {
+			return
+		}
+		candStr := fmt.Sprintf("candidate:999999 1 udp 2130706430 127.0.0.1 %d typ host", tunnelLocalPort)
+		mid := "0"
+		idx := uint16(0)
+		_ = pc.AddICECandidate(webrtc.ICECandidateInit{
+			Candidate:     candStr,
+			SDPMid:        &mid,
+			SDPMLineIndex: &idx,
+		})
+	}
 
 	pc.OnTrack(func(remote *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		room.ForwardMediaTrack(peer, remote)
@@ -317,11 +395,32 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 	})
 
 	for {
-		var env wsEnvelope
-		if err := conn.ReadJSON(&env); err != nil {
+		msgType, rawMsg, err := conn.ReadMessage()
+		if err != nil {
 			return
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
+
+		if msgType == websocket.BinaryMessage {
+			if tunnelUDP != nil && len(rawMsg) > 0 && len(rawMsg) <= 2048 {
+				tunnelMu.Lock()
+				dst := pionLoopbackAddr
+				if dst == nil && len(pendingTunnelPkt) < 48 {
+					cp := append([]byte(nil), rawMsg...)
+					pendingTunnelPkt = append(pendingTunnelPkt, cp)
+				}
+				tunnelMu.Unlock()
+				if dst != nil {
+					_, _ = tunnelUDP.WriteToUDP(rawMsg, dst)
+				}
+			}
+			continue
+		}
+
+		var env wsEnvelope
+		if err := json.Unmarshal(rawMsg, &env); err != nil {
+			continue
+		}
 
 		switch env.Type {
 		case "video_meta":
@@ -348,18 +447,31 @@ func (s *Server) handleVoiceWS(w http.ResponseWriter, r *http.Request) {
 			if err := json.Unmarshal(env.Payload, &offer); err != nil {
 				continue
 			}
-			_ = peer.HandleClientOffer(offer)
+			if tunnelUDP != nil {
+				offer.SDP = stripLoopbackCandidatesSDP(offer.SDP)
+			}
+			if err := peer.HandleClientOffer(offer); err == nil {
+				injectTunnelCandidate()
+			}
 
 		case "client_answer":
 			var answer webrtc.SessionDescription
 			if err := json.Unmarshal(env.Payload, &answer); err != nil {
 				continue
 			}
-			_ = peer.HandleClientAnswer(answer)
+			if tunnelUDP != nil {
+				answer.SDP = stripLoopbackCandidatesSDP(answer.SDP)
+			}
+			if err := peer.HandleClientAnswer(answer); err == nil {
+				injectTunnelCandidate()
+			}
 
 		case "ice_candidate":
 			var cand webrtc.ICECandidateInit
 			if err := json.Unmarshal(env.Payload, &cand); err != nil {
+				continue
+			}
+			if tunnelUDP != nil && isLoopbackCandidateString(cand.Candidate) {
 				continue
 			}
 			_ = pc.AddICECandidate(cand)
@@ -437,4 +549,29 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func isLoopbackCandidateString(cand string) bool {
+	c := strings.TrimSpace(cand)
+	if c == "" {
+		return false
+	}
+	return strings.Contains(c, " 127.0.0.1 ") || strings.Contains(c, " ::1 ")
+}
+
+func stripLoopbackCandidatesSDP(sdp string) string {
+	if sdp == "" || (!strings.Contains(sdp, "127.0.0.1") && !strings.Contains(sdp, "::1")) {
+		return sdp
+	}
+	lines := strings.Split(sdp, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "a=candidate:") &&
+			(strings.Contains(trimmed, " 127.0.0.1 ") || strings.Contains(trimmed, " ::1 ")) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }
