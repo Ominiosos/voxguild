@@ -46,6 +46,8 @@ defmodule VoxGuild.Token do
       "channel_id" => attrs.channel_id,
       "display_name" => attrs.display_name,
       "avatar_color" => attrs.avatar_color,
+      "photo_url" => Map.get(attrs, :photo_url),
+      "avatar_frame" => Map.get(attrs, :avatar_frame, "none"),
       "role_color" => attrs.role_color,
       "iat" => now,
       "exp" => now + ttl_seconds

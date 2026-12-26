@@ -20,6 +20,8 @@ type ParticipantSnapshot struct {
 	UserID        string `json:"userId"`
 	DisplayName   string `json:"displayName"`
 	AvatarColor   string `json:"avatarColor"`
+	PhotoURL      string `json:"photoUrl,omitempty"`
+	AvatarFrame   string `json:"avatarFrame,omitempty"`
 	RoleColor     string `json:"roleColor,omitempty"`
 	Muted         bool   `json:"muted"`
 	Deafened      bool   `json:"deafened"`
@@ -64,6 +66,8 @@ func (p *Peer) Snapshot() ParticipantSnapshot {
 		UserID:        p.Claims.UserID,
 		DisplayName:   p.Claims.DisplayName,
 		AvatarColor:   p.Claims.AvatarColor,
+		PhotoURL:      p.Claims.PhotoURL,
+		AvatarFrame:   p.Claims.AvatarFrame,
 		RoleColor:     p.Claims.RoleColor,
 		Muted:         p.muted,
 		Deafened:      p.deafened,

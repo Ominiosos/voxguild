@@ -10,10 +10,22 @@ defmodule VoxGuildWeb.VoiceChannel do
     with %{} = channel <- Communities.get_channel(channel_id),
          true <- channel.type == "VOICE",
          %{} = member <- Communities.get_member(channel.server_id, user.id) do
+      effective_name =
+        case member.nickname do
+          n when is_binary(n) and n != "" -> String.trim(n)
+          _ -> user.display_name
+        end
+
+      effective_photo =
+        VoxGuild.Security.sign_media_path(member.server_avatar_url || user.photo_url)
+
       socket =
         socket
         |> assign(:channel_id, channel_id)
         |> assign(:server_id, channel.server_id)
+        |> assign(:effective_name, if(effective_name == "", do: user.display_name, else: effective_name))
+        |> assign(:effective_photo, effective_photo)
+        |> assign(:avatar_frame, user.avatar_frame || "none")
         |> assign(:role_color, member.role && member.role.color_hex)
         |> assign(:initial_muted, payload["muted"] == true)
         |> assign(:initial_ptt, payload["pttMode"] == true)
@@ -32,8 +44,10 @@ defmodule VoxGuildWeb.VoiceChannel do
     {:ok, _} =
       Presence.track(socket, user.id, %{
         userId: user.id,
-        displayName: user.display_name,
+        displayName: socket.assigns[:effective_name] || user.display_name,
         avatarColor: user.avatar_color,
+        photoUrl: socket.assigns[:effective_photo],
+        avatarFrame: socket.assigns[:avatar_frame] || user.avatar_frame || "none",
         roleColor: socket.assigns.role_color,
         muted: socket.assigns.initial_muted,
         deafened: false,

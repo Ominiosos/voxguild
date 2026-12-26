@@ -1,6 +1,8 @@
 defmodule VoxGuildWeb.UploadController do
   use VoxGuildWeb, :controller
 
+  alias VoxGuild.Media.UploadedBlob
+  alias VoxGuild.Repo
   alias VoxGuild.Security
 
   def create(conn, %{"file" => %Plug.Upload{} = upload}) do
@@ -34,7 +36,23 @@ defmodule VoxGuildWeb.UploadController do
 
                 filename = "#{Ecto.UUID.generate()}#{ext}"
                 dest = Path.join(upload_dir, filename)
-                File.cp!(upload.path, dest)
+                raw_bytes = File.read!(upload.path)
+                File.write!(dest, raw_bytes)
+
+                # Persist in PostgreSQL/SQLite so cloud container restarts (e.g. Render Free)
+                # never lose user avatars, animated banners, custom emojis, or chat images.
+                _ =
+                  %UploadedBlob{}
+                  |> UploadedBlob.changeset(%{
+                    filename: filename,
+                    content_type: mime_for_filename(filename),
+                    data: raw_bytes,
+                    uploader_id: user && user.id
+                  })
+                  |> Repo.insert(
+                    on_conflict: :replace_all,
+                    conflict_target: :filename
+                  )
 
                 json(conn, %{
                   filename: filename,
@@ -65,17 +83,27 @@ defmodule VoxGuildWeb.UploadController do
 
       if String.starts_with?(target_path, upload_dir <> "/") or
            String.starts_with?(target_path, upload_dir <> "\\") do
-        if File.regular?(target_path) do
-          conn
-          |> put_resp_content_type(mime_for_filename(filename))
-          |> put_resp_header("content-security-policy", "default-src 'none'; sandbox")
-          |> put_resp_header("x-content-type-options", "nosniff")
-          |> put_resp_header("cross-origin-resource-policy", "cross-origin")
-          |> put_resp_header("content-disposition", "inline; filename=\"#{filename}\"")
-          |> put_resp_header("cache-control", "private, max-age=3600")
-          |> send_file(200, target_path)
-        else
-          conn |> put_status(:not_found) |> json(%{error: "not_found"})
+        cond do
+          File.regular?(target_path) ->
+            conn
+            |> put_media_security_headers(filename)
+            |> send_file(200, target_path)
+
+          blob = Repo.get_by(UploadedBlob, filename: filename) ->
+            # Warm local disk cache asynchronously-safe for subsequent hits
+            try do
+              File.mkdir_p!(upload_dir)
+              File.write!(target_path, blob.data)
+            rescue
+              _ -> :ok
+            end
+
+            conn
+            |> put_media_security_headers(filename, blob.content_type)
+            |> send_resp(200, blob.data)
+
+          true ->
+            conn |> put_status(:not_found) |> json(%{error: "not_found"})
         end
       else
         conn |> put_status(:forbidden) |> json(%{error: "forbidden"})
@@ -107,6 +135,16 @@ defmodule VoxGuildWeb.UploadController do
       _ ->
         :error
     end
+  end
+
+  defp put_media_security_headers(conn, filename, content_type \\ nil) do
+    conn
+    |> put_resp_content_type(content_type || mime_for_filename(filename))
+    |> put_resp_header("content-security-policy", "default-src 'none'; sandbox")
+    |> put_resp_header("x-content-type-options", "nosniff")
+    |> put_resp_header("cross-origin-resource-policy", "cross-origin")
+    |> put_resp_header("content-disposition", "inline; filename=\"#{filename}\"")
+    |> put_resp_header("cache-control", "private, max-age=3600")
   end
 
   defp mime_for_filename(name) do

@@ -21,6 +21,9 @@ defmodule VoxGuild.Voice do
 
       effective_name = if effective_name == "", do: user.display_name, else: effective_name
 
+      effective_photo =
+        VoxGuild.Security.sign_media_path(member.server_avatar_url || user.photo_url)
+
       voice_token =
         Token.sign_voice_token(%{
           user_id: user.id,
@@ -28,6 +31,8 @@ defmodule VoxGuild.Voice do
           channel_id: channel.id,
           display_name: effective_name,
           avatar_color: user.avatar_color,
+          photo_url: effective_photo,
+          avatar_frame: user.avatar_frame || "none",
           role_color: role_color
         })
 
@@ -58,6 +63,8 @@ defmodule VoxGuild.Voice do
         channel_id: test_channel_id,
         display_name: user.display_name,
         avatar_color: user.avatar_color,
+        photo_url: VoxGuild.Security.sign_media_path(user.photo_url),
+        avatar_frame: user.avatar_frame || "none",
         role_color: "#23A55A"
       })
 

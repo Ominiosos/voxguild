@@ -54,6 +54,12 @@ defmodule VoxGuildWeb.Router do
     post "/me/password", UserController, :change_password
     get "/users/search", UserController, :search
 
+    get "/friends", FriendController, :index
+    post "/friends/request", FriendController, :create_request
+    post "/friends/:id/accept", FriendController, :accept
+    delete "/friends/:id", FriendController, :delete
+    post "/friends/block", FriendController, :block
+
     post "/uploads", UploadController, :create
     get "/emojis", CustomMediaController, :index
     post "/emojis", CustomMediaController, :create

@@ -24,6 +24,8 @@ type VoiceClaims struct {
 	ChannelID   string `json:"channel_id"`
 	DisplayName string `json:"display_name"`
 	AvatarColor string `json:"avatar_color"`
+	PhotoURL    string `json:"photo_url"`
+	AvatarFrame string `json:"avatar_frame"`
 	RoleColor   string `json:"role_color"`
 	IssuedAt    int64  `json:"iat"`
 	ExpiresAt   int64  `json:"exp"`

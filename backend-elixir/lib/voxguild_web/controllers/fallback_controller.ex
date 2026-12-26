@@ -44,6 +44,24 @@ defmodule VoxGuildWeb.FallbackController do
     })
   end
 
+  def call(conn, {:error, :user_not_found}) do
+    conn
+    |> put_status(:not_found)
+    |> json(%{error: "Usuário não encontrado. Confira o @usuário digitado."})
+  end
+
+  def call(conn, {:error, :cannot_friend_self}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: "Você não pode enviar um pedido de amizade para si mesmo."})
+  end
+
+  def call(conn, {:error, :cannot_send_friend_request}) do
+    conn
+    |> put_status(:forbidden)
+    |> json(%{error: "Não foi possível enviar o pedido de amizade para este usuário."})
+  end
+
   def call(conn, {:error, reason}) when is_atom(reason) do
     conn |> put_status(:bad_request) |> json(%{error: Atom.to_string(reason)})
   end
