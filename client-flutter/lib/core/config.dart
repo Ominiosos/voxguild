@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VoxConfig {
-  static const String appVersion = '0.8.3';
-  static const int appBuildNumber = 12;
+  static const String appVersion = '0.8.4';
+  static const int appBuildNumber = 13;
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:4000',
+    defaultValue: 'https://voxguild-api.onrender.com',
   );
 
   static const String _kServerUrlPrefKey = 'voxguild_server_base_url';

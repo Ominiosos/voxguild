@@ -1,10 +1,53 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io'
+    show
+        Datagram,
+        InternetAddress,
+        InternetAddressType,
+        NetworkInterface,
+        RawDatagramSocket,
+        RawSocketEvent;
+import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../core/security.dart';
 import '../models/models.dart';
+
+class _LocalUdpBridge {
+  _LocalUdpBridge({
+    required this.hostIp,
+    required this.libwebrtcPort,
+    required this.socket,
+    required this.sub,
+    required this.score,
+    required this.priority,
+  });
+
+  final String hostIp;
+  int libwebrtcPort;
+  final RawDatagramSocket socket;
+  final StreamSubscription<RawSocketEvent> sub;
+  final int score;
+  final int priority;
+  bool candidateInjected = false;
+
+  void sendToLibwebrtc(Uint8List data) {
+    try {
+      socket.send(data, InternetAddress(hostIp), libwebrtcPort);
+    } catch (_) {}
+  }
+
+  Future<void> close() async {
+    try {
+      await sub.cancel();
+    } catch (_) {}
+    try {
+      socket.close();
+    } catch (_) {}
+  }
+}
 
 enum VoiceConnectionState {
   disconnected,
@@ -82,6 +125,16 @@ class VoiceService {
   int? lastRttMs;
   final Map<String, MediaStream> _remoteAudioStreams = {};
   final Map<String, RTCVideoRenderer> _audioRenderers = {};
+
+  // Local UDP <-> Binary WebSocket bridge so WebRTC DTLS-SRTP media traverses
+  // cloud HTTPS/WSS reverse proxies (Render Free port 443) and symmetric CGNATs.
+  final Map<String, _LocalUdpBridge> _udpBridges = {};
+  final Map<String, _LocalUdpBridge> _stunTxRoutes = {};
+  final List<Uint8List> _pendingInboundTunnelPkts = [];
+  _LocalUdpBridge? _preferredBridge;
+  _LocalUdpBridge? _nominatedBridge;
+  bool _remoteDescriptionSet = false;
+  Completer<void>? _mediaConnectedCompleter;
 
   final AudioPreferences prefs = AudioPreferences();
 
@@ -578,11 +631,18 @@ class VoiceService {
             )
           : rawUri.replace(queryParameters: {'token': session.token});
 
+      final isLocalHost = rawUri.host == 'localhost' ||
+          rawUri.host == '127.0.0.1' ||
+          rawUri.host == '::1';
+      final wsConnectTimeout =
+          isLocalHost ? const Duration(seconds: 6) : const Duration(seconds: 45);
+      _mediaConnectedCompleter = Completer<void>();
+
       WebSocketChannel ws;
       try {
         ws = WebSocketChannel.connect(preferredUri);
         await ws.ready.timeout(
-          const Duration(seconds: 5),
+          wsConnectTimeout,
           onTimeout: () => throw TimeoutException(
             'Tempo esgotado ao conectar no SFU (${preferredUri.host}:${preferredUri.port}).',
           ),
@@ -592,7 +652,7 @@ class VoiceService {
         final fallbackUri = rawUri.replace(queryParameters: {'token': session.token});
         ws = WebSocketChannel.connect(fallbackUri);
         await ws.ready.timeout(
-          const Duration(seconds: 5),
+          wsConnectTimeout,
           onTimeout: () => throw TimeoutException(
             'Tempo esgotado ao conectar no SFU (${fallbackUri.host}:${fallbackUri.port}).',
           ),
@@ -627,10 +687,17 @@ class VoiceService {
         },
       );
 
+      final iceServers = session.iceServers.isNotEmpty
+          ? session.iceServers
+          : <Map<String, dynamic>>[
+              {'urls': 'stun:stun.l.google.com:19302'},
+              {'urls': 'stun:stun.cloudflare.com:3478'},
+            ];
+
       final pc = await createPeerConnection({
-        'iceServers': [
-          {'urls': 'stun:stun.l.google.com:19302'},
-        ],
+        'iceServers': iceServers,
+        'bundlePolicy': 'max-bundle',
+        'rtcpMuxPolicy': 'require',
       });
       if (gen != _joinGeneration) {
         try {
@@ -641,22 +708,56 @@ class VoiceService {
       _pc = pc;
 
       pc.onIceCandidate = (RTCIceCandidate candidate) {
-        if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+        final candStr = candidate.candidate;
+        if (candStr == null || candStr.isEmpty) return;
+
+        final hostUdp = _parseHostUdpCandidate(candStr);
+        if (hostUdp != null) {
+          if (hostUdp.isIpv4Literal) {
+            unawaited(_ensureLocalUdpBridge(gen, hostUdp.address, hostUdp.port));
+          } else {
+            unawaited(_ensureMdnsFallbackBridges(gen, hostUdp.port));
+          }
+        }
+
+        if (_isLoopbackCandidate(candStr)) {
+          return;
+        }
+
         _sendSignal('ice_candidate', {
-          'candidate': candidate.candidate,
+          'candidate': candStr,
           'sdpMid': candidate.sdpMid ?? '0',
           'sdpMLineIndex': candidate.sdpMLineIndex ?? 0,
         });
       };
 
+      pc.onIceConnectionState = (RTCIceConnectionState iceState) {
+        if (gen != _joinGeneration) return;
+        if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+          final c = _mediaConnectedCompleter;
+          if (c != null && !c.isCompleted) {
+            c.complete();
+          }
+        }
+      };
+
       pc.onConnectionState = (RTCPeerConnectionState pcState) {
         if (gen != _joinGeneration) return;
-        if (pcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        if (pcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          final c = _mediaConnectedCompleter;
+          if (c != null && !c.isCompleted) {
+            c.complete();
+          }
+          if (state == VoiceConnectionState.error) {
+            _emit(VoiceConnectionState.connected, 'Voz & Vídeo Conectados • WebRTC');
+          }
+        } else if (pcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
           _emit(
             VoiceConnectionState.error,
             'Falha na rota de mídia WebRTC (ICE/UDP)',
             details:
-                'Não foi possível estabelecer transporte UDP (portas 50000-50100) com o servidor de voz.',
+                'Não foi possível estabelecer transporte de mídia com o servidor de voz.',
           );
         }
       };
@@ -841,6 +942,16 @@ class VoiceService {
     return (maxLevel * 240).round().clamp(0, 100);
   }
 
+  Future<void> waitForMediaReady({
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final c = _mediaConnectedCompleter;
+    if (c == null || c.isCompleted) return;
+    try {
+      await c.future.timeout(timeout);
+    } catch (_) {}
+  }
+
   Future<void> _sendOffer() async {
     final pc = _pc;
     if (pc == null) return;
@@ -849,10 +960,18 @@ class VoiceService {
       'offerToReceiveVideo': true,
     });
     await pc.setLocalDescription(offer);
-    _sendSignal('offer', {'sdp': offer.sdp, 'type': offer.type});
+    _sendSignal('offer', {
+      'sdp': _stripLoopbackCandidatesSdp(offer.sdp),
+      'type': offer.type,
+    });
   }
 
   Future<void> _handleSfuMessage(dynamic raw) async {
+    if (raw is List<int>) {
+      _handleInboundTunnelPacket(raw is Uint8List ? raw : Uint8List.fromList(raw));
+      return;
+    }
+
     try {
       final msg = jsonDecode(raw.toString()) as Map<String, dynamic>;
       final type = msg['type']?.toString();
@@ -862,10 +981,12 @@ class VoiceService {
         case 'answer':
           if (payload is Map<String, dynamic> && _pc != null) {
             final answer = RTCSessionDescription(
-              payload['sdp']?.toString(),
+              _stripLoopbackCandidatesSdp(payload['sdp']?.toString()),
               payload['type']?.toString(),
             );
             await _pc!.setRemoteDescription(answer);
+            _remoteDescriptionSet = true;
+            await _injectBridgeCandidates(forceReinject: true);
             _applyMicEnabled();
             pushVoiceState();
           }
@@ -873,20 +994,25 @@ class VoiceService {
         case 'sfu_offer':
           if (payload is Map<String, dynamic> && _pc != null) {
             final offer = RTCSessionDescription(
-              payload['sdp']?.toString(),
+              _stripLoopbackCandidatesSdp(payload['sdp']?.toString()),
               payload['type']?.toString() ?? 'offer',
             );
             await _pc!.setRemoteDescription(offer);
+            _remoteDescriptionSet = true;
             final answer = await _pc!.createAnswer();
             await _pc!.setLocalDescription(answer);
-            _sendSignal('client_answer', {'sdp': answer.sdp, 'type': answer.type});
+            _sendSignal('client_answer', {
+              'sdp': _stripLoopbackCandidatesSdp(answer.sdp),
+              'type': answer.type,
+            });
+            await _injectBridgeCandidates(forceReinject: true);
             _applyMicEnabled();
           }
           break;
         case 'ice_candidate':
           if (payload is Map<String, dynamic> && _pc != null) {
             final candStr = payload['candidate']?.toString() ?? '';
-            if (candStr.isEmpty) break;
+            if (candStr.isEmpty || _isLoopbackCandidate(candStr)) break;
             final cand = RTCIceCandidate(
               candStr,
               payload['sdpMid']?.toString() ?? '0',
@@ -1120,6 +1246,14 @@ class VoiceService {
     _wsSub = null;
     final ws = _ws;
     _ws = null;
+    final bridges = _udpBridges.values.toList();
+    _udpBridges.clear();
+    _stunTxRoutes.clear();
+    _pendingInboundTunnelPkts.clear();
+    _preferredBridge = null;
+    _nominatedBridge = null;
+    _remoteDescriptionSet = false;
+    _mediaConnectedCompleter = null;
     final local = _localStream;
     _localStream = null;
     final cam = _cameraStream;
@@ -1148,6 +1282,9 @@ class VoiceService {
     try {
       await sub?.cancel();
     } catch (_) {}
+    for (final b in bridges) {
+      await b.close();
+    }
     try {
       await ws?.sink.close();
     } catch (_) {}
@@ -1178,6 +1315,218 @@ class VoiceService {
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  Future<void> _ensureLocalUdpBridge(int gen, String ip, int libwebrtcPort) async {
+    if (gen != _joinGeneration) return;
+    final existing = _udpBridges[ip];
+    if (existing != null) {
+      existing.libwebrtcPort = libwebrtcPort;
+      if (_remoteDescriptionSet && !existing.candidateInjected) {
+        await _injectBridgeCandidates();
+      }
+      return;
+    }
+
+    try {
+      final sock = await RawDatagramSocket.bind(InternetAddress(ip), 0);
+      if (gen != _joinGeneration) {
+        sock.close();
+        return;
+      }
+
+      final score = _scoreHostIp(ip);
+      late final _LocalUdpBridge entry;
+      final sub = sock.listen((event) {
+        if (event != RawSocketEvent.read || gen != _joinGeneration) return;
+        Datagram? dg;
+        while ((dg = sock.receive()) != null) {
+          final data = dg!.data;
+          if (data.isEmpty) continue;
+          entry.libwebrtcPort = dg.port;
+          if (_isStunPacket(data)) {
+            final txKey = _stunTxIdHex(data);
+            _stunTxRoutes[txKey] = entry;
+            if (_stunTxRoutes.length > 160) {
+              _stunTxRoutes.remove(_stunTxRoutes.keys.first);
+            }
+          } else if ((data[0] >= 20 && data[0] <= 63) ||
+              (data[0] >= 128 && data[0] <= 191)) {
+            _nominatedBridge = entry;
+          }
+          try {
+            _ws?.sink.add(data);
+          } catch (_) {}
+        }
+      });
+
+      entry = _LocalUdpBridge(
+        hostIp: ip,
+        libwebrtcPort: libwebrtcPort,
+        socket: sock,
+        sub: sub,
+        score: score,
+        priority: 2130706300 + score,
+      );
+      _udpBridges[ip] = entry;
+      _recomputePreferredBridge();
+      _flushPendingInboundTunnelPkts();
+      if (_remoteDescriptionSet) {
+        await _injectBridgeCandidates();
+      }
+    } catch (_) {}
+  }
+
+  void _recomputePreferredBridge() {
+    _LocalUdpBridge? best;
+    for (final b in _udpBridges.values) {
+      if (best == null || b.score > best.score) {
+        best = b;
+      }
+    }
+    _preferredBridge = best;
+  }
+
+  Future<void> _injectBridgeCandidates({bool forceReinject = false}) async {
+    final pc = _pc;
+    if (pc == null || !_remoteDescriptionSet) return;
+    int idx = 1;
+    for (final b in _udpBridges.values) {
+      if (b.candidateInjected && !forceReinject) {
+        idx++;
+        continue;
+      }
+      b.candidateInjected = true;
+      final cand = RTCIceCandidate(
+        'candidate:8888$idx 1 udp ${b.priority} ${b.hostIp} ${b.socket.port} typ host',
+        '0',
+        0,
+      );
+      idx++;
+      try {
+        await pc.addCandidate(cand);
+      } catch (_) {}
+    }
+  }
+
+  void _handleInboundTunnelPacket(Uint8List pkt) {
+    if (pkt.isEmpty) return;
+    _LocalUdpBridge? target;
+    if (_isStunPacket(pkt)) {
+      target = _stunTxRoutes[_stunTxIdHex(pkt)];
+    }
+    target ??= _nominatedBridge ?? _preferredBridge;
+    if (target == null) {
+      if (_pendingInboundTunnelPkts.length < 48) {
+        _pendingInboundTunnelPkts.add(pkt);
+      }
+      return;
+    }
+    target.sendToLibwebrtc(pkt);
+  }
+
+  void _flushPendingInboundTunnelPkts() {
+    final target = _nominatedBridge ?? _preferredBridge;
+    if (target == null || _pendingInboundTunnelPkts.isEmpty) return;
+    final copy = List<Uint8List>.from(_pendingInboundTunnelPkts);
+    _pendingInboundTunnelPkts.clear();
+    for (final pkt in copy) {
+      target.sendToLibwebrtc(pkt);
+    }
+  }
+
+  Future<void> _ensureMdnsFallbackBridges(int gen, int libwebrtcPort) async {
+    try {
+      final ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final nic in ifaces) {
+        for (final addr in nic.addresses) {
+          final ip = addr.address;
+          if (ip.isEmpty || ip == '0.0.0.0' || ip.startsWith('169.254.')) {
+            continue;
+          }
+          await _ensureLocalUdpBridge(gen, ip, libwebrtcPort);
+        }
+      }
+    } catch (_) {}
+  }
+
+  static ({String address, int port, bool isIpv4Literal})? _parseHostUdpCandidate(
+    String rawCand,
+  ) {
+    var trimmed = rawCand.trim();
+    if (trimmed.startsWith('a=')) {
+      trimmed = trimmed.substring(2);
+    }
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length < 8) return null;
+    if (parts[1] != '1') return null;
+    if (parts[2].toLowerCase() != 'udp') return null;
+    if (parts[6].toLowerCase() != 'typ' || parts[7].toLowerCase() != 'host') {
+      return null;
+    }
+    final addr = parts[4];
+    final port = int.tryParse(parts[5]);
+    if (port == null || port <= 0 || port > 65535) return null;
+    if (RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(addr)) {
+      if (addr == '0.0.0.0' || addr.startsWith('169.254.')) return null;
+      return (address: addr, port: port, isIpv4Literal: true);
+    }
+    if (addr.endsWith('.local')) {
+      return (address: addr, port: port, isIpv4Literal: false);
+    }
+    return null;
+  }
+
+  static int _scoreHostIp(String ip) {
+    if (ip.startsWith('192.168.')) return 100;
+    if (ip.startsWith('172.')) return 90;
+    if (ip.startsWith('10.')) return 85;
+    if (ip == '127.0.0.1') return 70;
+    if (ip.startsWith('26.')) return 35;
+    return 60;
+  }
+
+  static bool _isLoopbackCandidate(String cand) {
+    return cand.contains(' 127.0.0.1 ') || cand.contains(' ::1 ');
+  }
+
+  static String? _stripLoopbackCandidatesSdp(String? sdp) {
+    if (sdp == null ||
+        sdp.isEmpty ||
+        (!sdp.contains('127.0.0.1') && !sdp.contains('::1'))) {
+      return sdp;
+    }
+    final lines = sdp.split('\n');
+    final filtered = <String>[];
+    for (final line in lines) {
+      final t = line.trim();
+      if (t.startsWith('a=candidate:') &&
+          (t.contains(' 127.0.0.1 ') || t.contains(' ::1 '))) {
+        continue;
+      }
+      filtered.add(line);
+    }
+    return filtered.join('\n');
+  }
+
+  static bool _isStunPacket(Uint8List data) {
+    return data.length >= 20 &&
+        (data[0] & 0xC0) == 0x00 &&
+        data[4] == 0x21 &&
+        data[5] == 0x12 &&
+        data[6] == 0xA4 &&
+        data[7] == 0x42;
+  }
+
+  static String _stunTxIdHex(Uint8List data) {
+    final sb = StringBuffer();
+    for (var i = 8; i < 20; i++) {
+      sb.write(data[i].toRadixString(16).padLeft(2, '0'));
+    }
+    return sb.toString();
   }
 
   String _cleanError(Object e) {

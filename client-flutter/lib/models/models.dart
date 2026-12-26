@@ -504,19 +504,33 @@ class VoiceSessionInfo {
     required this.serverId,
     required this.sfuWsUrl,
     required this.token,
+    this.iceServers = const [],
   });
 
   final String channelId;
   final String serverId;
   final String sfuWsUrl;
   final String token;
+  final List<Map<String, dynamic>> iceServers;
 
-  factory VoiceSessionInfo.fromJson(Map<String, dynamic> j) => VoiceSessionInfo(
-        channelId: (j['channelId'] ?? '').toString(),
-        serverId: (j['serverId'] ?? '').toString(),
-        sfuWsUrl: (j['sfuWsUrl'] ?? '').toString(),
-        token: (j['token'] ?? '').toString(),
-      );
+  factory VoiceSessionInfo.fromJson(Map<String, dynamic> j) {
+    final rawIce = j['iceServers'];
+    final parsedIce = <Map<String, dynamic>>[];
+    if (rawIce is List) {
+      for (final item in rawIce) {
+        if (item is Map) {
+          parsedIce.add(item.map((k, v) => MapEntry(k.toString(), v)));
+        }
+      }
+    }
+    return VoiceSessionInfo(
+      channelId: (j['channelId'] ?? '').toString(),
+      serverId: (j['serverId'] ?? '').toString(),
+      sfuWsUrl: (j['sfuWsUrl'] ?? '').toString(),
+      token: (j['token'] ?? '').toString(),
+      iceServers: parsedIce,
+    );
+  }
 }
 
 class CustomEmojiAsset {

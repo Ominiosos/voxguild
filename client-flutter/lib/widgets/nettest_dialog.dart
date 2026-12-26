@@ -215,6 +215,7 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
       _apiHandshakeMs = sw.elapsedMilliseconds;
 
       await _testVoice.join(session, startInPtt: false, startMuted: false);
+      await _testVoice.waitForMediaReady(timeout: const Duration(seconds: 4));
       if (!mounted) return;
 
       SoundEffects.instance.play(VoxSound.join);

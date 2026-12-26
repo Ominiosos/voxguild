@@ -1,11 +1,11 @@
 {
-    "buildNumber":  12,
-    "releaseNotes":  "v0.8.3: Tela de Perfil redesenhada (Previa fixa ao vivo + vitrines visuais de Decoracoes, Faixas/Bandeiras e Temas) e suporte a Nuvem Gratuita (Neon Postgres + Render + Cloudflare HTTPS)!",
-    "publishedAt":  "2026-12-26T06:01:37.1080898Z",
-    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.3.zip",
-    "filename":  "VoxGuild-Windows-v0.8.3.zip",
-    "version":  "0.8.3",
-    "sizeBytes":  22575811,
-    "sha256":  "4e75d21ae98263c90719dedd87886a54674d55a3147c719a21c3adbaca94d990",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.3.zip"
+    "buildNumber":  13,
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.4.zip",
+    "filename":  "VoxGuild-Windows-v0.8.4.zip",
+    "version":  "0.8.4",
+    "publishedAt":  "2026-12-26T15:39:50.7633478Z",
+    "sha256":  "4489cdfab9d85773bac04713f68bcda3a8f2db451a6a6551f5e071a84dff2750",
+    "releaseNotes":  "v0.8.4: Tunel nativo de midia WebRTC sobre WSS (porta 443) — voz, video, tela e robos funcionando 100% no Render Free e em qualquer roteador/CGNAT sem precisar abrir portas UDP!",
+    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.4.zip",
+    "sizeBytes":  22588046
 }
