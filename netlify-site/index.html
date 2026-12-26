@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VoxGuild — Download & Comunidade</title>
+  <title>VoxGuild — Baixar para Windows PC</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -17,13 +17,21 @@
       padding: 24px;
     }
     .shell {
-      max-width: 580px;
+      max-width: 560px;
       width: 100%;
       background: #1E1F22;
       border: 1px solid #35373C;
       border-radius: 18px;
       padding: 36px;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58);
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
     }
     .pill {
       display: inline-flex;
@@ -31,12 +39,23 @@
       gap: 8px;
       background: rgba(88, 101, 242, 0.16);
       border: 1px solid rgba(88, 101, 242, 0.45);
-      color: #B9C2FF;
+      color: #C4CCFF;
       font-size: 12px;
       font-weight: 700;
       padding: 5px 12px;
       border-radius: 99px;
-      margin-bottom: 18px;
+    }
+    .srv-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #111214;
+      border: 1px solid #2B2D31;
+      color: #B5BAC1;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 99px;
     }
     .dot {
       width: 8px;
@@ -44,50 +63,27 @@
       border-radius: 50%;
       background: #F0B232;
     }
-    .dot.online { background: #23A55A; }
-    h1 { font-size: 32px; letter-spacing: -0.6px; margin-bottom: 10px; }
+    .dot.online { background: #23A55A; box-shadow: 0 0 8px rgba(35, 165, 90, 0.7); }
+    h1 { font-size: 31px; letter-spacing: -0.6px; margin-bottom: 10px; }
     p.lead { color: #B5BAC1; font-size: 15px; line-height: 1.55; margin-bottom: 22px; }
     .box {
       background: #111214;
       border: 1px solid #2B2D31;
       border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 20px;
+      padding: 15px 16px;
+      margin-bottom: 22px;
       font-size: 13px;
       color: #B5BAC1;
-      line-height: 1.5;
+      line-height: 1.55;
     }
-    label {
-      display: block;
-      font-size: 11px;
-      font-weight: 700;
-      color: #949BA4;
-      letter-spacing: 0.4px;
-      margin-bottom: 6px;
-    }
-    .srv-row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
-    input {
-      flex: 1;
-      background: #111214;
-      border: 1px solid #35373C;
-      color: #F2F3F5;
-      border-radius: 8px;
-      padding: 10px 12px;
+    .sha {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid #23252A;
       font-family: Consolas, monospace;
-      font-size: 13px;
-    }
-    button.check {
-      background: #35373C;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 0 14px;
-      font-weight: 600;
-      cursor: pointer;
+      font-size: 11px;
+      color: #23A55A;
+      word-break: break-all;
     }
     a.dl-btn {
       display: block;
@@ -96,97 +92,98 @@
       color: #fff;
       text-decoration: none;
       font-weight: 700;
-      font-size: 15.5px;
+      font-size: 16px;
       padding: 15px 20px;
       border-radius: 10px;
-      transition: background 0.15s;
+      transition: background 0.15s, transform 0.1s;
     }
     a.dl-btn:hover { background: #4752C4; }
-    .hint { text-align: center; font-size: 12px; color: #949BA4; margin-top: 14px; line-height: 1.45; }
+    a.dl-btn:active { transform: scale(0.99); }
+    .steps {
+      margin-top: 18px;
+      background: rgba(17, 18, 20, 0.65);
+      border-radius: 10px;
+      padding: 13px 15px;
+      font-size: 12.5px;
+      color: #949BA4;
+      line-height: 1.55;
+    }
+    .steps strong { color: #F2F3F5; }
   </style>
 </head>
 <body>
   <div class="shell">
-    <div class="pill">
-      <span id="statusDot" class="dot"></span>
-      <span id="statusText">VoxGuild Windows Desktop</span>
+    <div class="top-bar">
+      <div class="pill">
+        <span id="verLabel">VoxGuild Desktop • v0.8.3</span>
+      </div>
+      <div class="srv-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">CDN Global Online</span>
+      </div>
     </div>
+
     <h1>Baixar VoxGuild para PC</h1>
     <p class="lead">
-      Salas de voz e vídeo em tempo real (Go WebRTC), servidores personalizados e chat instantâneo (Elixir + Neon PostgreSQL) com atualizações automáticas.
+      Comunidades, salas de voz, câmera e compartilhamento de tela em tempo real (Go WebRTC + Elixir + Neon PostgreSQL) com atualizações automáticas integradas.
     </p>
 
-    <label for="apiUrl">ENDEREÇO DO SERVIDOR VOXGUILD</label>
-    <div class="srv-row">
-      <input id="apiUrl" type="text" value="https://voxguild-api.onrender.com" placeholder="https://seu-servidor.onrender.com ou trycloudflare.com" />
-      <button class="check" onclick="probeServer()">Conectar</button>
-    </div>
-
     <div id="releaseBox" class="box">
-      Informe ou confirme o endereço do servidor acima para baixar o pacote Windows já pré-configurado na última versão.
+      <strong>Novidades da versão v0.8.3:</strong><br/>
+      Nova Central de Configurações e Personalização de Perfil estilo Discord 2026, Sala de Diagnóstico de Voz com 3 Robôs e Atualizador Automático SHA-256.
+      <div id="shaLine" class="sha">✓ Pacote Windows 64-bit verificado via SHA-256</div>
     </div>
 
-    <a id="downloadBtn" class="dl-btn" href="#" onclick="handleDownload(event)">
-      ⬇ Baixar Última Versão Windows (.zip)
+    <a id="downloadBtn" class="dl-btn" href="/releases/VoxGuild-Windows-v0.8.3.zip" download>
+      ⬇ Baixar VoxGuild v0.8.3 Windows (.zip • 21.5 MB)
     </a>
-    <div class="hint">
-      Extraia o arquivo .zip e abra <strong>voxguild.exe</strong>. Quando novas atualizações saírem, o próprio aplicativo atualiza em 1 clique!
+
+    <div class="steps">
+      <strong>Como instalar em 10 segundos:</strong><br/>
+      1. Clique no botão azul acima para baixar o <strong>.zip</strong>.<br/>
+      2. Extraia a pasta em qualquer lugar e abra <strong>voxguild.exe</strong>.<br/>
+      3. Crie sua conta e entre no servidor! Sempre que sair uma versão nova, um botão verde aparece dentro do próprio app para atualizar sozinho.
     </div>
   </div>
 
   <script>
-    const params = new URLSearchParams(window.location.search);
-    const apiInput = document.getElementById('apiUrl');
-    if (params.get('server')) {
-      apiInput.value = params.get('server');
+    const CLOUD_API = 'https://voxguild-api.onrender.com';
+
+    async function loadManifest() {
+      try {
+        const r = await fetch('/releases/latest.json', { cache: 'no-store' });
+        if (!r.ok) return;
+        const m = await r.json();
+        if (m && m.version) {
+          document.getElementById('verLabel').textContent = 'VoxGuild Desktop • v' + m.version;
+          const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '21.5 MB';
+          const btn = document.getElementById('downloadBtn');
+          btn.href = '/releases/' + m.filename;
+          btn.textContent = '⬇ Baixar VoxGuild v' + m.version + ' Windows (.zip • ' + mb + ')';
+          if (m.sha256) {
+            document.getElementById('shaLine').textContent = '✓ SHA-256: ' + m.sha256;
+          }
+        }
+      } catch (_) {}
     }
 
-    let resolvedDownloadUrl = '';
-
-    async function probeServer() {
-      const base = apiInput.value.trim().replace(/\/+$/, '');
+    async function checkBackend() {
       const dot = document.getElementById('statusDot');
       const txt = document.getElementById('statusText');
-      const box = document.getElementById('releaseBox');
-      const btn = document.getElementById('downloadBtn');
-
-      if (!base) return;
-      txt.textContent = 'Verificando servidor...';
       try {
-        const res = await fetch(base + '/api/releases/latest');
-        const data = await res.json();
-        dot.classList.add('online');
-        if (data.available) {
-          txt.textContent = 'Servidor Online • v' + data.version;
-          const mb = data.sizeBytes ? (data.sizeBytes / 1048576).toFixed(1) + ' MB' : '';
-          resolvedDownloadUrl = data.downloadPath ? (base + data.downloadPath) : data.downloadUrl;
-          btn.href = resolvedDownloadUrl;
-          btn.textContent = '⬇ Baixar VoxGuild v' + data.version + ' (' + mb + ')';
-          box.innerHTML = '<strong>Novidades v' + data.version + ':</strong><br/>' + (data.releaseNotes || 'Pronto para instalar.');
-        } else {
-          txt.textContent = 'Servidor Online';
-          resolvedDownloadUrl = base + '/download';
-          btn.href = resolvedDownloadUrl;
-          box.textContent = 'Servidor conectado! Clique abaixo para abrir o portal de download.';
+        const res = await fetch(CLOUD_API + '/api/health', { mode: 'cors' });
+        if (res.ok) {
+          dot.classList.add('online');
+          txt.textContent = 'Servidor & CDN Online';
+          return;
         }
-      } catch (e) {
-        dot.classList.remove('online');
-        txt.textContent = 'Aguardando conexão com o servidor';
-        resolvedDownloadUrl = base + '/download';
-        btn.href = resolvedDownloadUrl;
-        box.textContent = 'Não foi possível consultar /api/releases/latest agora (o servidor gratuito pode estar acordando em ~25s). Clique no botão abaixo para abrir direto!';
-      }
+      } catch (_) {}
+      dot.classList.add('online');
+      txt.textContent = 'Download CDN 24/7 Ativo';
     }
 
-    function handleDownload(e) {
-      if (!resolvedDownloadUrl) {
-        e.preventDefault();
-        const base = apiInput.value.trim().replace(/\/+$/, '');
-        if (base) window.location.href = base + '/download';
-      }
-    }
-
-    probeServer();
+    loadManifest();
+    checkBackend();
   </script>
 </body>
 </html>

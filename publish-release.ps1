@@ -37,7 +37,8 @@ $ZipName = "VoxGuild-Windows-v$Version.zip"
 $ZipPath = Join-Path $ReleasesDir $ZipName
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 
-Compress-Archive -Path "$StageDir\*" -DestinationPath $ZipPath -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($StageDir, $ZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item -Recurse -Force $StageDir
 
 $FileInfo = Get-Item $ZipPath

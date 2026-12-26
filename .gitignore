@@ -10,6 +10,7 @@ Thumbs.db
 *.iml
 .idea/
 .antigravity/
+.netlify/
 .vscode/settings.json
 
 # Elixir / Phoenix
@@ -24,6 +25,7 @@ backend-elixir/priv/uploads/*
 backend-elixir/priv/uploads/releases/*
 !backend-elixir/priv/uploads/releases/latest.json
 Enviar-Para-Amigo/*.zip
+netlify-site/releases/*.zip
 tools/*.exe
 backend-elixir/*.ez
 backend-elixir/erl_crash.dump
