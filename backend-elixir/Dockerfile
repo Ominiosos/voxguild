@@ -26,6 +26,7 @@ ENV PHX_SERVER=true
 
 COPY --from=build /app/_build/prod/rel/voxguild ./
 RUN mkdir -p /app/priv/uploads
+COPY --from=build /app/priv/uploads /app/priv/uploads
 
 EXPOSE 4000
 CMD ["sh", "-c", "/app/bin/voxguild eval 'VoxGuild.Release.migrate_and_seed()' && /app/bin/voxguild start"]

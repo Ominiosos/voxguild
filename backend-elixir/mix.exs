@@ -16,7 +16,7 @@ defmodule VoxGuild.MixProject do
   def application do
     [
       mod: {VoxGuild.Application, []},
-      extra_applications: [:logger, :runtime_tools, :crypto, :inets]
+      extra_applications: [:logger, :runtime_tools, :crypto, :ssl, :public_key, :inets]
     ]
   end
 
@@ -29,7 +29,7 @@ defmodule VoxGuild.MixProject do
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0"},
-      {:ecto_sqlite3, "~> 0.17"},
+      {:ecto_sqlite3, "~> 0.17", only: [:dev, :test]},
       {:phoenix_pubsub, "~> 2.1"},
       {:jason, "~> 1.4"},
       {:bandit, "~> 1.5"},

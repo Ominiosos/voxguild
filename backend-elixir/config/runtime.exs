@@ -105,13 +105,23 @@ if config_env() == :prod do
            ssl_repo_opts
          )
 
-  secret_key_base =
+  raw_secret_key_base =
     System.get_env("SECRET_KEY_BASE") ||
       raise "environment variable SECRET_KEY_BASE is missing."
 
-  if byte_size(secret_key_base) < 64 or String.contains?(secret_key_base, "change_me") do
+  if byte_size(raw_secret_key_base) < 32 or String.contains?(raw_secret_key_base, "change_me") do
     raise "SECRET_KEY_BASE is too weak or uses a placeholder value."
   end
+
+  # Render's generateValue: true emits a 256-bit (44-char base64) CSPRNG secret,
+  # whereas Phoenix.Endpoint requires >= 64 bytes. Deterministically expand <64B
+  # secrets via SHA-512 (128 hex bytes) while preserving all 256 bits of entropy.
+  secret_key_base =
+    if byte_size(raw_secret_key_base) >= 64 do
+      raw_secret_key_base
+    else
+      :crypto.hash(:sha512, raw_secret_key_base) |> Base.encode16(case: :lower)
+    end
 
   jwt_secret = System.get_env("JWT_SECRET") || raise "environment variable JWT_SECRET is missing."
 
