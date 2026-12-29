@@ -716,6 +716,8 @@ class HomeShell extends StatelessWidget {
                     );
                   } else {
                     final active = c.activeVoiceChannel?.id == ch.id;
+                    final viewingTextOnly =
+                        !c.viewingVoiceStage && c.selectedChannel?.id == ch.id;
                     final hasError = active && c.voiceState == VoiceConnectionState.error;
                     final roomPeers = active
                         ? c.voiceParticipants
@@ -725,9 +727,16 @@ class HomeShell extends StatelessWidget {
                         _ChannelRow(
                           icon: hasError ? Icons.error_outline_rounded : Icons.volume_up_rounded,
                           label: ch.name,
-                          selected: active && c.viewingVoiceStage,
+                          selected: (active && c.viewingVoiceStage) || viewingTextOnly,
                           activeGreen: active && !hasError,
                           activeDanger: hasError,
+                          chatBadgeCount: active && !c.voiceSideChatOpen ? c.voiceSideChatUnread : 0,
+                          chatActive: (active && c.viewingVoiceStage && c.voiceSideChatOpen) ||
+                              viewingTextOnly,
+                          onOpenChat: () {
+                            c.openVoiceChannelChat(ch);
+                            if (closeDrawerOnTap) Navigator.pop(context);
+                          },
                           onEdit: canManageCh ? () => showEditChannelDialog(context, c, ch) : null,
                           onTap: () {
                             c.selectChannel(ch);
@@ -1468,6 +1477,9 @@ class _ChannelRow extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.onOpenChat,
+    this.chatBadgeCount = 0,
+    this.chatActive = false,
     this.onEdit,
     this.activeGreen = false,
     this.activeDanger = false,
@@ -1477,6 +1489,9 @@ class _ChannelRow extends StatefulWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onOpenChat;
+  final int chatBadgeCount;
+  final bool chatActive;
   final VoidCallback? onEdit;
   final bool activeGreen;
   final bool activeDanger;
@@ -1490,6 +1505,9 @@ class _ChannelRowState extends State<_ChannelRow> {
 
   @override
   Widget build(BuildContext context) {
+    final showChatBtn = widget.onOpenChat != null &&
+        (_hovered || widget.selected || widget.chatActive || widget.chatBadgeCount > 0);
+
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -1537,12 +1555,53 @@ class _ChannelRowState extends State<_ChannelRow> {
                   ),
                 ),
               ),
+              if (showChatBtn)
+                Tooltip(
+                  message: 'Abrir bate-papo da call',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: widget.onOpenChat,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            widget.chatActive
+                                ? Icons.chat_bubble_rounded
+                                : Icons.chat_bubble_outline_rounded,
+                            size: 14.5,
+                            color: widget.chatActive
+                                ? VoxColors.ominiososGold
+                                : VoxColors.textSecondary,
+                          ),
+                          if (widget.chatBadgeCount > 0)
+                            Positioned(
+                              right: -4,
+                              top: -4,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: VoxColors.crimson,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               if (widget.onEdit != null && (_hovered || widget.selected))
-                InkWell(
-                  onTap: widget.onEdit,
-                  child: const Padding(
-                    padding: EdgeInsets.only(left: 4),
-                    child: Icon(Icons.settings_outlined, size: 14, color: VoxColors.textMuted),
+                Tooltip(
+                  message: 'Configurar câmara',
+                  child: InkWell(
+                    onTap: widget.onEdit,
+                    child: const Padding(
+                      padding: EdgeInsets.only(left: 4),
+                      child: Icon(Icons.settings_outlined, size: 14, color: VoxColors.textMuted),
+                    ),
                   ),
                 ),
             ],

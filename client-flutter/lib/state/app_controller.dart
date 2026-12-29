@@ -2108,7 +2108,9 @@ class AppController extends ChangeNotifier {
 
     activeVoiceChannel = channel;
     viewingVoiceStage = true;
-    voiceChatMessages = [];
+    voiceChatMessages = isDmVoice
+        ? (_dmMessageCache[dmThreadId] ?? const [])
+        : (_channelMessageCache[channel.id] ?? const []);
     voiceChatReplyingTo = null;
     voiceChatTypingLabel = null;
     voiceSideChatUnread = 0;
@@ -2130,6 +2132,7 @@ class AppController extends ChangeNotifier {
       _realtime.joinTopic('dm:$dmThreadId');
       unawaited(
         api.listDmMessages(dmThreadId).then((msgs) {
+          _dmMessageCache[dmThreadId] = msgs;
           if (activeVoiceChannel?.id == channel.id) {
             voiceChatMessages = msgs;
             notifyListeners();
@@ -2140,6 +2143,7 @@ class AppController extends ChangeNotifier {
       _realtime.joinTopic('channel:${channel.id}');
       unawaited(
         api.listMessages(channel.id).then((msgs) {
+          _channelMessageCache[channel.id] = msgs;
           if (activeVoiceChannel?.id == channel.id) {
             voiceChatMessages = msgs;
             notifyListeners();
@@ -2330,6 +2334,51 @@ class AppController extends ChangeNotifier {
   // Voice Channel Side-Chat & Soundboard
   // ==============================
 
+  /// Opens a voice channel's text chat (like Discord's 💬 icon on voice channels):
+  /// - If currently connected to that voice room, brings up the Voice Stage with the docked right chat open.
+  /// - Otherwise opens that voice channel's text chat directly without joining voice!
+  Future<void> openVoiceChannelChat(Channel channel) async {
+    if (activeVoiceChannel?.id == channel.id) {
+      activeSection = ActiveSection.server;
+      viewingVoiceStage = true;
+      if (!voiceSideChatOpen) {
+        toggleVoiceSideChat();
+      } else {
+        voiceSideChatUnread = 0;
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (selectedChannel != null && selectedChannel!.id != channel.id) {
+      _realtime.leaveTopic('channel:${selectedChannel!.id}');
+    }
+    activeSection = ActiveSection.server;
+    viewingVoiceStage = false;
+    selectedChannel = channel;
+    selectedDm = null;
+    replyingTo = null;
+    editingMessage = null;
+    activeThreadParent = null;
+    activeThreadMessages = [];
+    messages = _channelMessageCache[channel.id] ?? const [];
+    _realtime.joinTopic('channel:${channel.id}');
+    notifyListeners();
+
+    try {
+      final fresh = await api.listMessages(channel.id);
+      _channelMessageCache[channel.id] = fresh;
+      if (selectedChannel?.id == channel.id && activeSection == ActiveSection.server) {
+        messages = fresh;
+        notifyListeners();
+      }
+    } catch (e) {
+      if (!_channelMessageCache.containsKey(channel.id)) {
+        reportError('Erro ao abrir chat de ${channel.name}', e);
+      }
+    }
+  }
+
   void toggleVoiceSideChat() {
     final ch = activeVoiceChannel;
     if (ch == null) return;
@@ -2338,9 +2387,13 @@ class AppController extends ChangeNotifier {
       voiceSideChatUnread = 0;
       if (ch.serverId == 'dm') {
         final tid = ch.id.replaceFirst('dm-', '');
+        if (voiceChatMessages.isEmpty && _dmMessageCache.containsKey(tid)) {
+          voiceChatMessages = _dmMessageCache[tid]!;
+        }
         _realtime.joinTopic('dm:$tid');
         unawaited(
           api.listDmMessages(tid).then((msgs) {
+            _dmMessageCache[tid] = msgs;
             if (activeVoiceChannel?.id == ch.id) {
               voiceChatMessages = msgs;
               notifyListeners();
@@ -2348,9 +2401,13 @@ class AppController extends ChangeNotifier {
           }).catchError((_) {}),
         );
       } else {
+        if (voiceChatMessages.isEmpty && _channelMessageCache.containsKey(ch.id)) {
+          voiceChatMessages = _channelMessageCache[ch.id]!;
+        }
         _realtime.joinTopic('channel:${ch.id}');
         unawaited(
           api.listMessages(ch.id).then((msgs) {
+            _channelMessageCache[ch.id] = msgs;
             if (activeVoiceChannel?.id == ch.id) {
               voiceChatMessages = msgs;
               notifyListeners();
@@ -2407,34 +2464,94 @@ class AppController extends ChangeNotifier {
           (rollFormula == null || rollFormula.trim().isEmpty)) {
         return;
       }
-      final replyId = voiceChatReplyingTo?.id;
+      final replyTarget = voiceChatReplyingTo;
+      final replyId = replyTarget?.id;
       voiceChatReplyingTo = null;
-      final msg = ch.serverId == 'dm'
-          ? await api.sendDmMessage(
-              threadId: ch.id.replaceFirst('dm-', ''),
-              content: trimmed,
-              imageUrl: uploadedImageUrl,
-              attachmentUrl: uploadedAttachmentUrl,
-              attachmentName: uploadedAttachmentName,
-              replyToMessageId: replyId,
-              poll: poll,
-              rollFormula: rollFormula,
-            )
-          : await api.sendMessage(
-              channelId: ch.id,
-              content: trimmed,
-              imageUrl: uploadedImageUrl,
-              attachmentUrl: uploadedAttachmentUrl,
-              attachmentName: uploadedAttachmentName,
-              replyToMessageId: replyId,
-              poll: poll,
-              rollFormula: rollFormula,
-            );
-      _upsertVoiceChatMessage(msg);
-      if (ch.serverId == 'dm' && selectedDm?.id == ch.id.replaceFirst('dm-', '')) {
-        _upsertMessage(msg);
+
+      final me = currentUser;
+      final isServerEvaluated = trimmed.startsWith('/roll') ||
+          trimmed.startsWith('/r ') ||
+          trimmed.startsWith('/vtm') ||
+          trimmed.startsWith('/omen') ||
+          (rollFormula != null && rollFormula.trim().isNotEmpty) ||
+          poll != null;
+
+      String? optimisticId;
+      if (me != null &&
+          !isServerEvaluated &&
+          uploadedImageUrl == null &&
+          uploadedAttachmentUrl == null) {
+        optimisticId = 'optimistic-${DateTime.now().microsecondsSinceEpoch}';
+        final mem = ch.serverId != 'dm' ? myMembership : null;
+        final optMsg = ChatMessage(
+          id: optimisticId,
+          channelId: ch.id,
+          authorId: me.id,
+          authorName: mem?.displayName ?? me.displayName,
+          authorHandle: me.handle,
+          authorAvatarColor: me.avatarColor,
+          authorPhotoUrl: mem?.photoUrl ?? me.photoUrl,
+          authorAvatarFrame: me.avatarFrame,
+          authorRoleName: mem?.roleName,
+          authorRoleColor: mem?.roleColor,
+          content: trimmed,
+          replyToMessageId: replyTarget?.id,
+          replyToAuthorName: replyTarget?.authorName,
+          replyToPreview: replyTarget?.content,
+          createdAt: DateTime.now(),
+        );
+        voiceChatMessages = [...voiceChatMessages, optMsg];
+        notifyListeners();
       }
-      notifyListeners();
+
+      try {
+        final msg = ch.serverId == 'dm'
+            ? await api.sendDmMessage(
+                threadId: ch.id.replaceFirst('dm-', ''),
+                content: trimmed,
+                imageUrl: uploadedImageUrl,
+                attachmentUrl: uploadedAttachmentUrl,
+                attachmentName: uploadedAttachmentName,
+                replyToMessageId: replyId,
+                poll: poll,
+                rollFormula: rollFormula,
+              )
+            : await api.sendMessage(
+                channelId: ch.id,
+                content: trimmed,
+                imageUrl: uploadedImageUrl,
+                attachmentUrl: uploadedAttachmentUrl,
+                attachmentName: uploadedAttachmentName,
+                replyToMessageId: replyId,
+                poll: poll,
+                rollFormula: rollFormula,
+              );
+        if (optimisticId != null) {
+          voiceChatMessages =
+              voiceChatMessages.where((m) => m.id != optimisticId).toList();
+        }
+        _upsertVoiceChatMessage(msg);
+        if (ch.serverId == 'dm') {
+          final tid = ch.id.replaceFirst('dm-', '');
+          _dmMessageCache[tid] = voiceChatMessages;
+          if (selectedDm?.id == tid) {
+            _upsertMessage(msg);
+          }
+        } else {
+          _channelMessageCache[ch.id] = voiceChatMessages;
+          if (selectedChannel?.id == ch.id) {
+            _upsertMessage(msg);
+          }
+        }
+        notifyListeners();
+      } catch (sendErr) {
+        if (optimisticId != null) {
+          voiceChatMessages =
+              voiceChatMessages.where((m) => m.id != optimisticId).toList();
+          notifyListeners();
+        }
+        rethrow;
+      }
     } catch (e) {
       reportError('Falha ao enviar mensagem no chat da chamada', e);
       rethrow;
@@ -2494,11 +2611,30 @@ class AppController extends ChangeNotifier {
   }
 
   void _upsertVoiceChatMessage(ChatMessage msg) {
+    int optIdx = -1;
+    if (msg.authorId == currentUser?.id) {
+      optIdx = voiceChatMessages.indexWhere(
+        (m) => m.id.startsWith('optimistic-') && m.content == msg.content,
+      );
+    }
     final idx = voiceChatMessages.indexWhere((m) => m.id == msg.id);
     if (idx >= 0) {
-      voiceChatMessages = [...voiceChatMessages]..[idx] = msg;
+      final next = [...voiceChatMessages]..[idx] = msg;
+      voiceChatMessages = optIdx >= 0
+          ? next.where((m) => m.id != voiceChatMessages[optIdx].id).toList()
+          : next;
+    } else if (optIdx >= 0) {
+      voiceChatMessages = [...voiceChatMessages]..[optIdx] = msg;
     } else {
       voiceChatMessages = [...voiceChatMessages, msg];
+    }
+    final ch = activeVoiceChannel;
+    if (ch != null) {
+      if (ch.serverId == 'dm') {
+        _dmMessageCache[ch.id.replaceFirst('dm-', '')] = voiceChatMessages;
+      } else {
+        _channelMessageCache[ch.id] = voiceChatMessages;
+      }
     }
   }
 

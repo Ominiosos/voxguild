@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.3",
-    [int]$BuildNumber = 19,
+    [string]$Version = "1.0.4",
+    [int]$BuildNumber = 20,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.3 (Ominiosos): Conexão acelerada (Keep-Alive persistente, cache 0ms entre servidores/canais, envio otimista e consultas paralelas no Elixir), refinamento visual das logos Ominiosos e BadRolls, e presença Online/Offline em tempo real!"
+    [string]$Notes = "BadRolls v1.0.4 (Ominiosos): Novo Palco de Voz & Chat Lateral estilo Discord (painel acoplado em altura total, previews ricos de YouTube/X/imagens, divisores de data, barra de ações flutuante sem pular, dock inferior compacto e atalho de chat nos canais de voz)!"
 )
 
 $ErrorActionPreference = "Stop"

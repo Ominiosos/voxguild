@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/theme.dart';
+import 'link_embed_preview.dart';
 
 /// Official Ominiosos Brandbook Page 20 organic topographic contour lines backdrop.
 class OminiososTopographicBackdrop extends StatelessWidget {
@@ -505,7 +506,8 @@ class _BadRollsMarkdownTextState extends State<BadRollsMarkdownText> {
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
             child: InkWell(
-              onTap: () {
+              onTap: () => openExternalUrl(context, url),
+              onSecondaryTap: () {
                 Clipboard.setData(ClipboardData(text: url));
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('Link copiado: $url')),

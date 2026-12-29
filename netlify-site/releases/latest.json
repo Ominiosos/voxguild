@@ -1,15 +1,15 @@
 {
-    "version":  "1.0.3",
-    "buildNumber":  19,
-    "filename":  "BadRolls-Windows-v1.0.3.zip",
-    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.3.zip",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.3.zip",
-    "sizeBytes":  23345890,
-    "sha256":  "40d9e30d8df926b84d7c02326def93590a07d48cf5a54afb3513463702b0985b",
-    "releaseNotes":  "BadRolls v1.0.3 (Ominiosos): Conexão acelerada (Keep-Alive persistente, cache 0ms entre servidores/canais, envio otimista e consultas paralelas no Elixir), refinamento visual das logos Ominiosos e BadRolls, e presença Online/Offline em tempo real!",
-    "publishedAt":  "2026-12-29T20:00:02.3301103Z",
-    "androidFilename":  "BadRolls-Android-v1.0.3.apk",
-    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.3/BadRolls-Android-v1.0.3.apk",
-    "androidSizeBytes":  88748632,
-    "androidSha256":  "1772a704455094b48ee922429d8383569870ae438229d547b0945cdd19cf5560"
+    "version":  "1.0.4",
+    "buildNumber":  20,
+    "filename":  "BadRolls-Windows-v1.0.4.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.4.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.4.zip",
+    "sizeBytes":  23392602,
+    "sha256":  "a4db75cc143b7c13ca81fb056ba92ad33cd3f771522ed1276feb984b3cf47fc5",
+    "releaseNotes":  "BadRolls v1.0.4 (Ominiosos): Novo Palco de Voz \u0026 Chat Lateral estilo Discord (painel acoplado em altura total, previews ricos de YouTube/X/imagens, divisores de data, barra de ações flutuante sem pular, dock inferior compacto e atalho de chat nos canais de voz)!",
+    "publishedAt":  "2026-12-29T21:24:14.6927509Z",
+    "androidFilename":  "BadRolls-Android-v1.0.4.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.4/BadRolls-Android-v1.0.4.apk",
+    "androidSizeBytes":  89027296,
+    "androidSha256":  "548cd1c10afb456b3d07faa49dfc81e1e32db76eca318a58ecf2a20d4fee8d7d"
 }
