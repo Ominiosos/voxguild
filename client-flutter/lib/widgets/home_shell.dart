@@ -139,13 +139,16 @@ class HomeShell extends StatelessWidget {
     }
 
     return Scaffold(
-      body: Row(
-        children: [
-          serverRail,
-          SizedBox(width: 256, child: sidebar),
-          Expanded(child: mainStage),
-          if (showMembersRail) SizedBox(width: 232, child: _buildMembersRail(context)),
-        ],
+      body: OminiososTopographicBackdrop(
+        lineOpacity: 0.038,
+        child: Row(
+          children: [
+            serverRail,
+            SizedBox(width: 264, child: sidebar),
+            Expanded(child: mainStage),
+            if (showMembersRail) SizedBox(width: 244, child: _buildMembersRail(context)),
+          ],
+        ),
       ),
     );
   }
@@ -153,50 +156,26 @@ class HomeShell extends StatelessWidget {
   Widget _buildServerRail(BuildContext context) {
     final c = controller;
     return Container(
-      width: 72,
+      width: 84,
       decoration: BoxDecoration(
         color: VoxColors.graphiteDeepest,
         border: Border(right: BorderSide(color: VoxColors.graphiteBorder)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ServerRailTile(
-                label: 'BR',
-                tooltip: 'BadRolls • Amigos e Mensagens Diretas',
-                assetImagePath: 'assets/images/badrolls_logo.png',
-                selected: c.activeSection == ActiveSection.dms,
-                onTap: c.openDmSection,
-              ),
-              if (c.pendingFriendsCount > 0)
-                Positioned(
-                  right: 6,
-                  bottom: 0,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: VoxColors.crimson,
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: VoxColors.graphiteDeepest, width: 2),
-                    ),
-                    child: Text(
-                      '${c.pendingFriendsCount}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          // Frameless, pure-transparent, oversized BadRolls Golden Crest (NO black square!)
+          _BadRollsFloatingCrestButton(
+            selected: c.activeSection == ActiveSection.dms,
+            badgeCount: c.pendingFriendsCount,
+            onTap: c.openDmSection,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            child: Divider(height: 1, color: VoxColors.graphiteBorder),
+            child: Divider(
+              height: 1,
+              color: VoxColors.ominiososGold.withValues(alpha: 0.28),
+            ),
           ),
           Expanded(
             child: ListView.separated(
@@ -857,8 +836,8 @@ class HomeShell extends StatelessWidget {
             children: [
               Image.asset(
                 'assets/images/badrolls_logo.png',
-                width: 148,
-                height: 124,
+                width: 220,
+                height: 220,
                 fit: BoxFit.contain,
               ),
               const SizedBox(height: 14),
@@ -894,121 +873,289 @@ class HomeShell extends StatelessWidget {
 
   Widget _buildMembersRail(BuildContext context) {
     final c = controller;
+    final onlineMembers =
+        c.members.where((m) => m.status != PresenceStatus.offline).toList();
+    final offlineMembers =
+        c.members.where((m) => m.status == PresenceStatus.offline).toList();
+
+    Widget buildMemberTile(ServerMember m, {required bool isOffline}) {
+      final isMe = m.userId == c.currentUser?.id;
+      final inVoiceRoom = c.voiceChannelWhereUserIs(m.userId);
+      final subText = isOffline
+          ? 'Offline'
+          : [
+              if (m.statusEmoji.trim().isNotEmpty) m.statusEmoji.trim(),
+              if ((m.customStatus ?? '').trim().isNotEmpty)
+                m.customStatus!.trim()
+              else
+                m.roleName,
+            ].join(' ');
+
+      return Opacity(
+        opacity: isOffline ? 0.48 : 1.0,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => showUserProfileDialog(
+            context,
+            displayName: m.displayName,
+            globalDisplayName: m.globalDisplayName,
+            handle: m.handle,
+            avatarColor: m.avatarColor,
+            photoUrl: m.photoUrl,
+            bannerColor: m.bannerColor,
+            bannerUrl: m.bannerUrl,
+            bannerStyle: m.bannerStyle,
+            profileFlag: m.profileFlag,
+            avatarFrame: m.avatarFrame,
+            pronouns: m.pronouns,
+            bio: m.bio,
+            status: m.status,
+            statusEmoji: m.statusEmoji,
+            customStatus: m.customStatus,
+            roleName: m.roleName,
+            roleColor: m.roleColor,
+            createdAt: m.joinedAt,
+            trailingAction: isMe
+                ? ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      showUserSettingsDialog(context, c);
+                    },
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Personalizar Minha Ficha'),
+                  )
+                : buildProfileFriendshipActions(context, c, m.userId, m.handle),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Row(
+              children: [
+                AvatarWithStatus(
+                  name: m.displayName,
+                  colorHex: m.avatarColor,
+                  photoUrl: m.photoUrl,
+                  avatarFrame: m.avatarFrame,
+                  size: 35,
+                  status: m.status,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              m.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: isOffline
+                                    ? VoxColors.textSecondary
+                                    : VoxColors.fromHex(
+                                        m.roleColor,
+                                        fallback: VoxColors.textPrimary,
+                                      ),
+                              ),
+                            ),
+                          ),
+                          if (m.profileFlag.isNotEmpty) ...[
+                            const SizedBox(width: 5),
+                            ProfileFlagBadge(flagId: m.profileFlag, width: 15, height: 10),
+                          ],
+                        ],
+                      ),
+                      if (inVoiceRoom != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(4),
+                            onTap: () => c.selectChannel(inVoiceRoom),
+                            child: Container(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: VoxColors.emeraldSoft,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: VoxColors.emerald.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.volume_up_rounded,
+                                      size: 11, color: VoxColors.emerald),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      inVoiceRoom.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: VoxColors.emerald,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          subText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, color: VoxColors.textMuted),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: VoxColors.graphiteSidebar,
         border: Border(left: BorderSide(color: VoxColors.graphiteBorder)),
       ),
       padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
         children: [
-          _SectionLabel('INICIADOS • ${c.members.length}'),
-          const SizedBox(height: 6),
-          Expanded(
-            child: ListView.builder(
-              itemCount: c.members.length,
-              itemBuilder: (_, idx) {
-                final m = c.members[idx];
-                final isMe = m.userId == c.currentUser?.id;
-                final subText = [
-                  if (m.statusEmoji.trim().isNotEmpty) m.statusEmoji.trim(),
-                  if ((m.customStatus ?? '').trim().isNotEmpty)
-                    m.customStatus!.trim()
-                  else
-                    m.roleName,
-                ].join(' ');
+          _SectionLabel('ONLINE • ${onlineMembers.length}'),
+          const SizedBox(height: 4),
+          ...onlineMembers.map((m) => buildMemberTile(m, isOffline: false)),
+          if (offlineMembers.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _SectionLabel('OFFLINE • ${offlineMembers.length}'),
+            const SizedBox(height: 4),
+            ...offlineMembers.map((m) => buildMemberTile(m, isOffline: true)),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
-                return InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => showUserProfileDialog(
-                    context,
-                    displayName: m.displayName,
-                    globalDisplayName: m.globalDisplayName,
-                    handle: m.handle,
-                    avatarColor: m.avatarColor,
-                    photoUrl: m.photoUrl,
-                    bannerColor: m.bannerColor,
-                    bannerUrl: m.bannerUrl,
-                    bannerStyle: m.bannerStyle,
-                    profileFlag: m.profileFlag,
-                    avatarFrame: m.avatarFrame,
-                    pronouns: m.pronouns,
-                    bio: m.bio,
-                    status: m.status,
-                    statusEmoji: m.statusEmoji,
-                    customStatus: m.customStatus,
-                    roleName: m.roleName,
-                    roleColor: m.roleColor,
-                    createdAt: m.joinedAt,
-                    trailingAction: isMe
-                        ? ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              showUserSettingsDialog(context, c);
-                            },
-                            icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: const Text('Personalizar Minha Ficha'),
-                          )
-                        : buildProfileFriendshipActions(context, c, m.userId, m.handle),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                    child: Row(
-                      children: [
-                        AvatarWithStatus(
-                          name: m.displayName,
-                          colorHex: m.avatarColor,
-                          photoUrl: m.photoUrl,
-                          avatarFrame: m.avatarFrame,
-                          size: 34,
-                          status: m.status,
+class _BadRollsFloatingCrestButton extends StatefulWidget {
+  const _BadRollsFloatingCrestButton({
+    required this.selected,
+    required this.badgeCount,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  @override
+  State<_BadRollsFloatingCrestButton> createState() =>
+      _BadRollsFloatingCrestButtonState();
+}
+
+class _BadRollsFloatingCrestButtonState
+    extends State<_BadRollsFloatingCrestButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.selected || _hovered;
+    return Tooltip(
+      message: 'BadRolls • Amigos e Mensagens Diretas',
+      waitDuration: const Duration(milliseconds: 220),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: 84,
+            height: 70,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.selected)
+                  Positioned(
+                    left: 5,
+                    child: Transform.rotate(
+                      angle: 0.785398,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: VoxColors.ominiososGold,
+                          borderRadius: BorderRadius.circular(1.4),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      m.displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: VoxColors.fromHex(
-                                          m.roleColor,
-                                          fallback: VoxColors.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  if (m.profileFlag.isNotEmpty) ...[
-                                    const SizedBox(width: 5),
-                                    ProfileFlagBadge(flagId: m.profileFlag, width: 15, height: 10),
-                                  ],
-                                ],
-                              ),
-                              Text(
-                                subText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 10.5, color: VoxColors.textMuted),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                );
-              },
+                AnimatedScale(
+                  scale: active ? 1.07 : 1.0,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutQuart,
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    decoration: active
+                        ? BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: VoxColors.ominiososGold.withValues(
+                                  alpha: widget.selected ? 0.30 : 0.18,
+                                ),
+                                blurRadius: 18,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          )
+                        : null,
+                    child: Image.asset(
+                      'assets/images/badrolls_logo.png',
+                      width: 68,
+                      height: 68,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+                if (widget.badgeCount > 0)
+                  Positioned(
+                    right: 8,
+                    bottom: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: VoxColors.crimson,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: VoxColors.graphiteDeepest, width: 2),
+                      ),
+                      child: Text(
+                        '${widget.badgeCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

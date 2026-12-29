@@ -298,6 +298,83 @@ class AppController extends ChangeNotifier {
   IncomingDmCallAlert? incomingDmCall;
   Timer? _incomingCallTimer;
 
+  // Authoritative Real-Time Online/Offline Lobby Presence Map
+  final Map<String, PresenceStatus> _liveLobbyPresence = <String, PresenceStatus>{};
+  bool _hasLobbyPresenceSnapshot = false;
+
+  PresenceStatus effectivePresenceFor(String userId, PresenceStatus fallback) {
+    if (userId.isEmpty) return PresenceStatus.offline;
+    if (userId == currentUser?.id) return currentUser?.status ?? fallback;
+    if (!_hasLobbyPresenceSnapshot) return fallback;
+    return _liveLobbyPresence[userId] ?? PresenceStatus.offline;
+  }
+
+  /// Finds which voice channel in the active sanctuary `userId` is currently talking in.
+  Channel? voiceChannelWhereUserIs(String userId) {
+    if (userId.isEmpty) return null;
+    if (activeVoiceChannel != null &&
+        voiceParticipants.any((p) => p.userId == userId)) {
+      return activeVoiceChannel;
+    }
+    for (final entry in voiceRoomsByChannel.entries) {
+      if (entry.value.any((p) => p.userId == userId)) {
+        for (final ch in channels) {
+          if (ch.id == entry.key) return ch;
+        }
+      }
+    }
+    return null;
+  }
+
+  void _syncPresenceAcrossCaches() {
+    if (!_hasLobbyPresenceSnapshot) return;
+    final myId = currentUser?.id;
+
+    members = members.map((m) {
+      if (m.userId == myId) return m;
+      final live = _liveLobbyPresence[m.userId] ?? PresenceStatus.offline;
+      return m.status == live ? m : m.copyWithStatus(live);
+    }).toList();
+
+    friends = friends.map((f) {
+      final live = _liveLobbyPresence[f.user.id] ?? PresenceStatus.offline;
+      return f.user.status == live ? f : f.copyWithUser(f.user.copyWith(status: live));
+    }).toList();
+
+    incomingFriendRequests = incomingFriendRequests.map((f) {
+      final live = _liveLobbyPresence[f.user.id] ?? PresenceStatus.offline;
+      return f.user.status == live ? f : f.copyWithUser(f.user.copyWith(status: live));
+    }).toList();
+
+    outgoingFriendRequests = outgoingFriendRequests.map((f) {
+      final live = _liveLobbyPresence[f.user.id] ?? PresenceStatus.offline;
+      return f.user.status == live ? f : f.copyWithUser(f.user.copyWith(status: live));
+    }).toList();
+
+    dmThreads = dmThreads.map((t) {
+      final live = _liveLobbyPresence[t.peer.id] ?? PresenceStatus.offline;
+      if (t.peer.status == live) return t;
+      return DmThread(
+        id: t.id,
+        peer: t.peer.copyWith(status: live),
+        lastMessagePreview: t.lastMessagePreview,
+        lastMessageAt: t.lastMessageAt,
+      );
+    }).toList();
+
+    if (selectedDm != null) {
+      final live = _liveLobbyPresence[selectedDm!.peer.id] ?? PresenceStatus.offline;
+      if (selectedDm!.peer.status != live) {
+        selectedDm = DmThread(
+          id: selectedDm!.id,
+          peer: selectedDm!.peer.copyWith(status: live),
+          lastMessagePreview: selectedDm!.lastMessagePreview,
+          lastMessageAt: selectedDm!.lastMessageAt,
+        );
+      }
+    }
+  }
+
   Map<String, List<Channel>> get channelsByCategory {
     final grouped = <String, List<Channel>>{};
     for (final ch in channels) {
@@ -603,6 +680,8 @@ class AppController extends ChangeNotifier {
     blockedUsers = [];
     customAssets = [];
     messages = [];
+    _liveLobbyPresence.clear();
+    _hasLobbyPresenceSnapshot = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kTokenKey);
     if (exitingUser != null) {
@@ -678,6 +757,8 @@ class AppController extends ChangeNotifier {
     blockedUsers = [];
     customAssets = [];
     messages = [];
+    _liveLobbyPresence.clear();
+    _hasLobbyPresenceSnapshot = false;
     notifyListeners();
 
     try {
@@ -751,6 +832,7 @@ class AppController extends ChangeNotifier {
     incomingFriendRequests = overview.incomingRequests;
     outgoingFriendRequests = overview.outgoingRequests;
     blockedUsers = overview.blocked;
+    _syncPresenceAcrossCaches();
   }
 
   Future<void> refreshFriends() async {
@@ -858,6 +940,25 @@ class AppController extends ChangeNotifier {
       members = (details['members'] as List<dynamic>? ?? [])
           .map((e) => ServerMember.fromJson(e as Map<String, dynamic>))
           .toList();
+      _syncPresenceAcrossCaches();
+
+      final rawVoiceRooms = details['voiceRooms'];
+      if (rawVoiceRooms is Map) {
+        rawVoiceRooms.forEach((cid, rawList) {
+          final chId = cid.toString();
+          if (activeVoiceChannel?.id == chId && _voice.connected) return;
+          if (rawList is List) {
+            voiceRoomsByChannel[chId] = rawList
+                .whereType<Map>()
+                .map((m) => resolveVoiceParticipant(
+                      VoiceParticipant.fromJson(
+                        m.map((k, v) => MapEntry(k.toString(), v)),
+                      ),
+                    ))
+                .toList();
+          }
+        });
+      }
 
       _realtime.joinTopic('server:${server.id}');
 
@@ -2346,12 +2447,73 @@ class AppController extends ChangeNotifier {
   }
 
   void _onRealtimeEvent(String topic, String event, Map<String, dynamic> payload) {
+    if (topic == 'presence:lobby' && event == 'presence_state') {
+      _liveLobbyPresence.clear();
+      payload.forEach((uid, entry) {
+        final st = _extractPresenceStatusFromEntry(entry);
+        if (st != null) {
+          _liveLobbyPresence[uid.toString()] = st;
+        }
+      });
+      _hasLobbyPresenceSnapshot = true;
+      _syncPresenceAcrossCaches();
+      notifyListeners();
+      return;
+    }
+    if (topic == 'presence:lobby' && event == 'presence_diff') {
+      final leaves = payload['leaves'];
+      if (leaves is Map) {
+        for (final uid in leaves.keys) {
+          _liveLobbyPresence.remove(uid.toString());
+        }
+      }
+      final joins = payload['joins'];
+      if (joins is Map) {
+        joins.forEach((uid, entry) {
+          final st = _extractPresenceStatusFromEntry(entry);
+          if (st != null) {
+            _liveLobbyPresence[uid.toString()] = st;
+          }
+        });
+      }
+      _hasLobbyPresenceSnapshot = true;
+      _syncPresenceAcrossCaches();
+      notifyListeners();
+      return;
+    }
+    if (topic == 'presence:lobby' && event == 'user_presence') {
+      final uid = payload['userId']?.toString() ?? '';
+      final rawSt = payload['status']?.toString() ?? 'OFFLINE';
+      if (uid.isNotEmpty) {
+        final parsed = PresenceStatus.fromRaw(rawSt);
+        if (parsed == PresenceStatus.offline) {
+          _liveLobbyPresence.remove(uid);
+        } else {
+          _liveLobbyPresence[uid] = parsed;
+        }
+        _hasLobbyPresenceSnapshot = true;
+        _syncPresenceAcrossCaches();
+        notifyListeners();
+      }
+      return;
+    }
     if (topic == 'presence:lobby' && event == 'user_updated') {
       final updated = UserProfile.fromJson(payload);
       if (currentUser?.id == updated.id) {
-        currentUser = updated.copyWith();
+        final myPreferred = payload['preferredStatus'] != null
+            ? PresenceStatus.fromRaw(payload['preferredStatus'].toString())
+            : updated.status;
+        currentUser = updated.copyWith(status: myPreferred);
+      } else {
+        if (updated.status == PresenceStatus.offline) {
+          _liveLobbyPresence.remove(updated.id);
+        } else {
+          _liveLobbyPresence[updated.id] = updated.status;
+        }
       }
-      _applyUpdatedUserToCaches(updated);
+      _applyUpdatedUserToCaches(
+        currentUser?.id == updated.id ? currentUser! : updated,
+      );
       notifyListeners();
       return;
     }
@@ -2542,10 +2704,12 @@ class AppController extends ChangeNotifier {
       } else if (event == 'member_joined') {
         final m = ServerMember.fromJson(payload);
         if (!members.any((e) => e.userId == m.userId)) members = [...members, m];
+        _syncPresenceAcrossCaches();
         notifyListeners();
       } else if (event == 'member_updated') {
         final m = ServerMember.fromJson(payload);
         members = members.map((e) => e.userId == m.userId ? m : e).toList();
+        _syncPresenceAcrossCaches();
         notifyListeners();
       } else if (event == 'member_kicked') {
         final kickedId = payload['userId']?.toString();
@@ -2650,6 +2814,18 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  PresenceStatus? _extractPresenceStatusFromEntry(dynamic entry) {
+    if (entry is Map && entry['metas'] is List && (entry['metas'] as List).isNotEmpty) {
+      final meta = (entry['metas'] as List).first;
+      if (meta is Map) {
+        final raw = meta['status']?.toString() ?? 'ONLINE';
+        return PresenceStatus.fromRaw(raw);
+      }
+      return PresenceStatus.online;
+    }
+    return null;
   }
 
   void _upsertMessage(ChatMessage msg) {

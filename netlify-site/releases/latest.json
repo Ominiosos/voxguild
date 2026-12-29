@@ -1,15 +1,15 @@
 {
-    "version":  "1.0.0",
-    "buildNumber":  16,
-    "filename":  "BadRolls-Windows-v1.0.0.zip",
-    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.0.zip",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.0.zip",
-    "sizeBytes":  22771695,
-    "sha256":  "752082ce5561701492494af1fe4881ac3baf2fe22e4be84bc387f16bbf94d3f9",
-    "releaseNotes":  "BadRolls v1.0.0 (Ominiosos): Nova identidade visual ocultista oficial, Bandeja Ritual de Dados RPG e Vampiro V5 (/roll, /vtm, /omen), Chamadas Diretas em DMs, Volume Individual na Call (0% a 200%), Tópicos, Enquetes, Mensagens Fixadas, Busca Global e Categorias Recolhíveis!",
-    "publishedAt":  "2026-12-29T13:04:34.7705509Z",
-    "androidFilename":  "BadRolls-Android-v1.0.0.apk",
-    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.0/BadRolls-Android-v1.0.0.apk",
-    "androidSizeBytes":  88225903,
-    "androidSha256":  "6967ad5c218c9fd0bdb457bc50ef2ee473629fa7ed5a72bd6d7d729ae04054e0"
+    "version":  "1.0.1",
+    "buildNumber":  17,
+    "filename":  "BadRolls-Windows-v1.0.1.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.1.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.1.zip",
+    "sizeBytes":  22835471,
+    "sha256":  "f9972421c45611da2d5bbdbc06acc29993d4d39aa091f42f7586b6345c64756c",
+    "releaseNotes":  "BadRolls v1.0.1 (Ominiosos): Correção de presença Online/Offline em tempo real, indicador ao vivo de amigos em chamada de voz, logo oficial BadRolls ampliada em PNG 100% transparente sem fundo quadrado e recursos completos de RPG e comunidade!",
+    "publishedAt":  "2026-12-29T13:22:48.3284237Z",
+    "androidFilename":  "BadRolls-Android-v1.0.1.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.1/BadRolls-Android-v1.0.1.apk",
+    "androidSizeBytes":  88295931,
+    "androidSha256":  "0ee9dffc73c40183c977f2a74da8e375c89b636a47ac5ba4ed9e79a709195509"
 }

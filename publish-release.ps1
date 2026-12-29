@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.0",
-    [int]$BuildNumber = 16,
+    [string]$Version = "1.0.1",
+    [int]$BuildNumber = 17,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.0 (Ominiosos): Nova identidade visual ocultista oficial, Bandeja Ritual de Dados RPG e Vampiro V5 (/roll, /vtm, /omen), Chamadas Diretas em DMs, Volume Individual na Call (0% a 200%), Tópicos, Enquetes, Mensagens Fixadas, Busca Global e Categorias Recolhíveis!"
+    [string]$Notes = "BadRolls v1.0.1 (Ominiosos): Correção de presença Online/Offline em tempo real, indicador ao vivo de amigos em chamada de voz, logo oficial BadRolls ampliada em PNG 100% transparente sem fundo quadrado e recursos completos de RPG e comunidade!"
 )
 
 $ErrorActionPreference = "Stop"

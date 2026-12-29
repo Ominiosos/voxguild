@@ -362,8 +362,16 @@ class _FriendsHubViewState extends State<FriendsHubView> {
         emptyText = 'Nenhum amigo online agora. Que tal adicionar amigos pelo @usuário?';
         break;
       case FriendsTab.all:
-        items = c.friends;
-        sectionTitle = 'TODOS OS AMIGOS — ${items.length}';
+        items = [...c.friends]
+          ..sort((a, b) {
+            final aOn = a.user.status != PresenceStatus.offline ? 0 : 1;
+            final bOn = b.user.status != PresenceStatus.offline ? 0 : 1;
+            if (aOn != bOn) return aOn.compareTo(bOn);
+            return a.user.displayName
+                .toLowerCase()
+                .compareTo(b.user.displayName.toLowerCase());
+          });
+        sectionTitle = 'TODOS OS AMIGOS • ${items.length}';
         emptyText = 'Sua lista de amigos ainda está vazia. Clique em "Adicionar Amigo"!';
         break;
       case FriendsTab.pending:
@@ -539,15 +547,22 @@ class _FriendRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = entry.user;
+    final isOffline = entry.relation == 'FRIEND' && u.status == PresenceStatus.offline;
+    final inVoiceRoom =
+        entry.relation == 'FRIEND' ? controller.voiceChannelWhereUserIs(u.id) : null;
     final subLabel = entry.relation == 'INCOMING'
         ? 'Pedido de amizade recebido'
         : entry.relation == 'OUTGOING'
             ? 'Pedido de amizade enviado'
             : entry.relation == 'BLOCKED'
                 ? 'Bloqueado'
-                : u.formattedStatusLine;
+                : inVoiceRoom != null
+                    ? '🔊 Na call: ${inVoiceRoom.name}'
+                    : (isOffline ? 'Offline' : u.formattedStatusLine);
 
-    return InkWell(
+    return Opacity(
+      opacity: isOffline ? 0.58 : 1.0,
+      child: InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => showUserProfileDialog(
         context,
@@ -614,7 +629,8 @@ class _FriendRowTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
-                      color: entry.relation == 'INCOMING'
+                      fontWeight: inVoiceRoom != null ? FontWeight.w700 : FontWeight.w400,
+                      color: (entry.relation == 'INCOMING' || inVoiceRoom != null)
                           ? VoxColors.emerald
                           : VoxColors.textMuted,
                     ),
@@ -687,6 +703,7 @@ class _FriendRowTile extends StatelessWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }

@@ -214,7 +214,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             const Spacer(),
                             Center(
                               child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxHeight: 270, maxWidth: 340),
+                                constraints: const BoxConstraints(maxHeight: 390, maxWidth: 430),
                                 child: Image.asset(
                                   'assets/images/badrolls_logo.png',
                                   fit: BoxFit.contain,
@@ -342,12 +342,12 @@ class _AuthScreenState extends State<AuthScreen> {
                             Center(
                               child: Image.asset(
                                 'assets/images/badrolls_logo.png',
-                                width: 132,
-                                height: 110,
+                                width: 188,
+                                height: 188,
                                 fit: BoxFit.contain,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                           ],
                           Text(
                             _isRegister ? 'Assinar Pacto de Iniciação' : 'Identifique-se no Santuário',

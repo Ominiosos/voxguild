@@ -1,8 +1,8 @@
 enum PresenceStatus {
-  online('ONLINE', 'Na Ativa'),
-  idle('IDLE', 'Em Transe'),
-  dnd('DND', 'Em Ritual (Não Perturbe)'),
-  offline('OFFLINE', 'Nas Sombras');
+  online('ONLINE', 'Online'),
+  idle('IDLE', 'Ausente'),
+  dnd('DND', 'Não Perturbe'),
+  offline('OFFLINE', 'Offline');
 
   const PresenceStatus(this.raw, this.labelPt);
   final String raw;
@@ -282,6 +282,40 @@ class ServerMember {
   final bool canModerateMessages;
   final bool canKickMembers;
   final DateTime? joinedAt;
+
+  ServerMember copyWithStatus(PresenceStatus nextStatus) => ServerMember(
+        id: id,
+        userId: userId,
+        serverId: serverId,
+        displayName: displayName,
+        globalDisplayName: globalDisplayName,
+        nickname: nickname,
+        handle: handle,
+        avatarColor: avatarColor,
+        photoUrl: photoUrl,
+        serverAvatarUrl: serverAvatarUrl,
+        bannerColor: bannerColor,
+        bannerUrl: bannerUrl,
+        serverBannerUrl: serverBannerUrl,
+        bannerStyle: bannerStyle,
+        profileFlag: profileFlag,
+        avatarFrame: avatarFrame,
+        bio: bio,
+        pronouns: pronouns,
+        status: nextStatus,
+        statusEmoji: statusEmoji,
+        customStatus: customStatus,
+        isOwner: isOwner,
+        roleId: roleId,
+        roleName: roleName,
+        roleColor: roleColor,
+        rolePriority: rolePriority,
+        canManageChannels: canManageChannels,
+        canManageRoles: canManageRoles,
+        canModerateMessages: canModerateMessages,
+        canKickMembers: canKickMembers,
+        joinedAt: joinedAt,
+      );
 
   factory ServerMember.fromJson(Map<String, dynamic> j) => ServerMember(
         id: (j['id'] ?? '').toString(),

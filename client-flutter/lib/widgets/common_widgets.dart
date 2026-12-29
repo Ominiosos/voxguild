@@ -1709,15 +1709,15 @@ class ServerRailTile extends StatelessWidget {
 
     final tile = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(13),
       child: SizedBox(
-        width: 72,
-        height: 48,
+        width: 84,
+        height: 50,
         child: Row(
           children: [
             // Distinct Ominiosos Golden Diamond Sigil instead of Discord's white side pill
             SizedBox(
-              width: 12,
+              width: 16,
               child: Center(
                 child: AnimatedScale(
                   scale: selected ? 1.0 : 0.0,
@@ -1725,11 +1725,11 @@ class ServerRailTile extends StatelessWidget {
                   child: Transform.rotate(
                     angle: math.pi / 4,
                     child: Container(
-                      width: 6.5,
-                      height: 6.5,
+                      width: 7,
+                      height: 7,
                       decoration: BoxDecoration(
                         color: VoxColors.ominiososGold,
-                        borderRadius: BorderRadius.circular(1.2),
+                        borderRadius: BorderRadius.circular(1.4),
                       ),
                     ),
                   ),
@@ -1739,22 +1739,22 @@ class ServerRailTile extends StatelessWidget {
             const SizedBox(width: 2),
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
-                color: assetImagePath != null ? VoxColors.graphiteSidebar : bg,
-                borderRadius: BorderRadius.circular(selected ? 11 : 14),
+                color: bg,
+                borderRadius: BorderRadius.circular(selected ? 12 : 16),
                 border: Border.all(
                   color: selected
                       ? VoxColors.ominiososGold
                       : VoxColors.graphiteBorder.withValues(alpha: 0.85),
-                  width: selected ? 1.5 : 1.0,
+                  width: selected ? 1.6 : 1.0,
                 ),
                 boxShadow: selected
                     ? [
                         BoxShadow(
-                          color: VoxColors.ominiososGold.withValues(alpha: 0.22),
-                          blurRadius: 10,
+                          color: VoxColors.ominiososGold.withValues(alpha: 0.24),
+                          blurRadius: 12,
                         ),
                       ]
                     : null,

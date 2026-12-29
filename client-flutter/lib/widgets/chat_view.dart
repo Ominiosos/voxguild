@@ -485,8 +485,8 @@ class _ChatViewState extends State<ChatView> {
                       children: [
                         Image.asset(
                           'assets/images/badrolls_logo.png',
-                          width: 84,
-                          height: 84,
+                          width: 144,
+                          height: 144,
                           fit: BoxFit.contain,
                         ),
                         const SizedBox(height: 12),

@@ -65,12 +65,20 @@ defmodule VoxGuild.Communities.ServerMember do
     end
   end
 
-  def to_json(%__MODULE__{user: u, role: r} = m, owner_id \\ nil) do
+  def to_json(%__MODULE__{user: u, role: r} = m, owner_id \\ nil, viewer_user_id \\ nil) do
     is_owner = owner_id != nil && m.user_id == owner_id
     nick = if is_binary(m.nickname) and String.trim(m.nickname) != "", do: String.trim(m.nickname), else: nil
     effective_name = nick || u.display_name
     effective_photo = m.server_avatar_url || u.photo_url
     effective_banner = m.server_banner_url || u.banner_url
+    preferred = u.status || "ONLINE"
+
+    live_status =
+      if viewer_user_id != nil and m.user_id == viewer_user_id do
+        preferred
+      else
+        VoxGuildWeb.Presence.effective_status(u.id, preferred)
+      end
 
     %{
       id: m.id,
@@ -80,10 +88,10 @@ defmodule VoxGuild.Communities.ServerMember do
       globalDisplayName: u.display_name,
       nickname: nick,
       handle: u.handle,
-      avatarColor: u.avatar_color || "#5865F2",
+      avatarColor: u.avatar_color || "#FFC400",
       photoUrl: VoxGuild.Security.sign_media_path(effective_photo),
       serverAvatarUrl: VoxGuild.Security.sign_media_path(m.server_avatar_url),
-      bannerColor: u.banner_color || u.avatar_color || "#5865F2",
+      bannerColor: u.banner_color || u.avatar_color || "#010813",
       bannerUrl: VoxGuild.Security.sign_media_path(effective_banner),
       serverBannerUrl: VoxGuild.Security.sign_media_path(m.server_banner_url),
       bannerStyle: u.banner_style || "solid",
@@ -91,7 +99,7 @@ defmodule VoxGuild.Communities.ServerMember do
       avatarFrame: u.avatar_frame || "none",
       bio: u.bio || "",
       pronouns: u.pronouns || "",
-      status: u.status,
+      status: live_status,
       statusEmoji: u.status_emoji || "",
       customStatus: u.custom_status,
       isOwner: is_owner,

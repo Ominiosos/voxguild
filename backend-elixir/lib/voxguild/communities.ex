@@ -35,14 +35,30 @@ defmodule VoxGuild.Communities do
          %ServerMember{} <- get_member(server_id, user_id) do
       channels = list_channels(server_id)
       roles = list_roles(server_id)
-      members = list_members(server_id, server.owner_id)
+      members = list_members(server_id, server.owner_id, user_id)
+
+      voice_rooms =
+        if Process.whereis(VoxGuildWeb.Presence) do
+          channels
+          |> Enum.filter(&(&1.type == "VOICE"))
+          |> Map.new(fn ch ->
+            peers =
+              VoxGuildWeb.Presence.list("voice:#{ch.id}")
+              |> Enum.map(fn {_uid, %{metas: [meta | _]}} -> meta end)
+
+            {ch.id, peers}
+          end)
+        else
+          %{}
+        end
 
       {:ok,
        %{
          server: Server.to_json(server, length(members)),
          channels: Enum.map(channels, &Channel.to_json/1),
          roles: Enum.map(roles, &ServerRole.to_json/1),
-         members: members
+         members: members,
+         voiceRooms: voice_rooms
        }}
     else
       nil -> {:error, :not_found}
@@ -429,7 +445,7 @@ defmodule VoxGuild.Communities do
     end
   end
 
-  def list_members(server_id, owner_id \\ nil) do
+  def list_members(server_id, owner_id \\ nil, viewer_user_id \\ nil) do
     owner_id =
       owner_id ||
         case Repo.get(Server, server_id) do
@@ -441,7 +457,7 @@ defmodule VoxGuild.Communities do
     |> where([m], m.server_id == ^server_id)
     |> preload([:user, :role])
     |> Repo.all()
-    |> Enum.map(&ServerMember.to_json(&1, owner_id))
+    |> Enum.map(&ServerMember.to_json(&1, owner_id, viewer_user_id))
     |> Enum.sort_by(fn m -> {-m.rolePriority, String.downcase(m.displayName)} end)
   end
 

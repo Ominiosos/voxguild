@@ -49,8 +49,8 @@ class _VoxGuildAppState extends State<VoxGuildApp> {
                       children: [
                         Image.asset(
                           'assets/images/badrolls_logo.png',
-                          width: 112,
-                          height: 112,
+                          width: 176,
+                          height: 176,
                           fit: BoxFit.contain,
                         ),
                         const SizedBox(height: 18),

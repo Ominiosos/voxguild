@@ -123,20 +123,24 @@ defmodule VoxGuild.Accounts.User do
   end
 
   def public_json(%__MODULE__{} = u) do
+    preferred = u.status || "ONLINE"
+    live_status = VoxGuildWeb.Presence.effective_status(u.id, preferred)
+
     %{
       id: u.id,
       displayName: u.display_name,
       handle: u.handle,
-      avatarColor: u.avatar_color || "#5865F2",
+      avatarColor: u.avatar_color || "#FFC400",
       photoUrl: VoxGuild.Security.sign_media_path(u.photo_url),
-      bannerColor: u.banner_color || u.avatar_color || "#5865F2",
+      bannerColor: u.banner_color || u.avatar_color || "#010813",
       bannerUrl: VoxGuild.Security.sign_media_path(u.banner_url),
       bannerStyle: u.banner_style || "solid",
       profileFlag: u.profile_flag || "",
       avatarFrame: u.avatar_frame || "none",
       bio: u.bio || "",
       pronouns: u.pronouns || "",
-      status: u.status || "ONLINE",
+      status: live_status,
+      preferredStatus: preferred,
       statusEmoji: u.status_emoji || "",
       customStatus: u.custom_status,
       allowDms: if(is_nil(u.allow_dms), do: true, else: u.allow_dms),
@@ -145,8 +149,12 @@ defmodule VoxGuild.Accounts.User do
   end
 
   def self_json(%__MODULE__{} = u) do
+    preferred = u.status || "ONLINE"
+
     u
     |> public_json()
+    |> Map.put(:status, preferred)
+    |> Map.put(:preferredStatus, preferred)
     |> Map.put(:email, u.email)
   end
 
