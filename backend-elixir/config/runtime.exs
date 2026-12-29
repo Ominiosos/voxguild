@@ -100,7 +100,7 @@ if config_env() == :prod do
          Keyword.merge(
            [
              url: clean_db_url,
-             pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10")
+             pool_size: String.to_integer(System.get_env("POOL_SIZE") || "16")
            ],
            ssl_repo_opts
          )

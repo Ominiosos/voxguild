@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.2",
-    [int]$BuildNumber = 18,
+    [string]$Version = "1.0.3",
+    [int]$BuildNumber = 19,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.2 (Ominiosos): Executável nativo BadRolls.exe com ícone PNG 100% transparente ampliado na barra de tarefas (sem quadrado preto), presença Online/Offline em tempo real e recursos completos de RPG e comunidade!"
+    [string]$Notes = "BadRolls v1.0.3 (Ominiosos): Conexão acelerada (Keep-Alive persistente, cache 0ms entre servidores/canais, envio otimista e consultas paralelas no Elixir), refinamento visual das logos Ominiosos e BadRolls, e presença Online/Offline em tempo real!"
 )
 
 $ErrorActionPreference = "Stop"

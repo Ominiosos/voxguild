@@ -10,7 +10,7 @@ defmodule VoxGuildWeb.UserSocket do
   @impl true
   def connect(%{"token" => token}, socket, _connect_info) do
     with {:ok, %{"sub" => user_id}} <- VoxGuild.Token.verify_auth_token(token),
-         %{} = user <- VoxGuild.Accounts.get_user(user_id) do
+         %{} = user <- VoxGuild.Accounts.get_user_cached(user_id) do
       {:ok, assign(socket, :current_user, user)}
     else
       _ -> :error

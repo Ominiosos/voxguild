@@ -424,6 +424,27 @@ class AppController extends ChangeNotifier {
   // Live Soundboard event toast
   ActiveSoundboardEvent? activeSoundboardEvent;
   Timer? _soundboardClearTimer;
+  Timer? _cloudWarmTimer;
+
+  // Instant 0ms Stale-While-Revalidate in-memory navigation & message caches
+  final Map<
+      String,
+      ({
+        VoxServer server,
+        List<Channel> channels,
+        List<ServerRole> roles,
+        List<ServerMember> members,
+      })> _serverBundleCache = {};
+  final Map<String, List<ChatMessage>> _channelMessageCache = {};
+  final Map<String, List<ChatMessage>> _dmMessageCache = {};
+
+  void _startCloudKeepWarm() {
+    _cloudWarmTimer?.cancel();
+    unawaited(api.warmUpCloud());
+    _cloudWarmTimer = Timer.periodic(const Duration(minutes: 4), (_) {
+      unawaited(api.warmUpCloud());
+    });
+  }
 
   VoiceConnectionState get voiceState => voiceDiagnostics.state;
   String get voiceStatusLabel => voiceDiagnostics.headline;
@@ -480,21 +501,45 @@ class AppController extends ChangeNotifier {
       );
       await _voice.loadPreferences();
       await _loadSavedAccounts();
+      _startCloudKeepWarm();
       final prefs = await SharedPreferences.getInstance();
       final savedToken = await DpapiSecureStore.readSecret(prefs, _kTokenKey);
       if (savedToken != null && savedToken.isNotEmpty) {
         api.token = savedToken;
+        // Fast-path: restore remembered profile immediately so UI unblocks faster
+        for (final acc in savedAccounts) {
+          if (acc.token == savedToken) {
+            currentUser = acc.user;
+            break;
+          }
+        }
         try {
-          final refreshed = await api.refreshAuthSession();
-          final activeToken = refreshed.token.isNotEmpty ? refreshed.token : savedToken;
-          api.token = activeToken;
-          currentUser = refreshed.user;
-          await DpapiSecureStore.writeSecret(prefs, _kTokenKey, activeToken);
-          await _rememberAccount(activeToken, currentUser!);
-          _realtime.connect(activeToken);
-          _realtime.joinTopic('presence:lobby');
-          await refreshHome();
+          if (currentUser != null) {
+            _realtime.connect(savedToken);
+            _realtime.joinTopic('presence:lobby');
+            final bootResults = await Future.wait([
+              api.refreshAuthSession(),
+              refreshHome(),
+            ]);
+            final refreshed = bootResults[0] as ({String token, UserProfile user});
+            final activeToken = refreshed.token.isNotEmpty ? refreshed.token : savedToken;
+            api.token = activeToken;
+            currentUser = refreshed.user;
+            await DpapiSecureStore.writeSecret(prefs, _kTokenKey, activeToken);
+            await _rememberAccount(activeToken, currentUser!);
+          } else {
+            final refreshed = await api.refreshAuthSession();
+            final activeToken = refreshed.token.isNotEmpty ? refreshed.token : savedToken;
+            api.token = activeToken;
+            currentUser = refreshed.user;
+            await DpapiSecureStore.writeSecret(prefs, _kTokenKey, activeToken);
+            await _rememberAccount(activeToken, currentUser!);
+            _realtime.connect(activeToken);
+            _realtime.joinTopic('presence:lobby');
+            await refreshHome();
+          }
         } on ApiException catch (e) {
+          _realtime.disconnect();
           api.token = null;
           currentUser = null;
           if (e.statusCode == 401 || e.statusCode == 403) {
@@ -680,6 +725,9 @@ class AppController extends ChangeNotifier {
     blockedUsers = [];
     customAssets = [];
     messages = [];
+    _serverBundleCache.clear();
+    _channelMessageCache.clear();
+    _dmMessageCache.clear();
     _liveLobbyPresence.clear();
     _hasLobbyPresenceSnapshot = false;
     final prefs = await SharedPreferences.getInstance();
@@ -757,6 +805,9 @@ class AppController extends ChangeNotifier {
     blockedUsers = [];
     customAssets = [];
     messages = [];
+    _serverBundleCache.clear();
+    _channelMessageCache.clear();
+    _dmMessageCache.clear();
     _liveLobbyPresence.clear();
     _hasLobbyPresenceSnapshot = false;
     notifyListeners();
@@ -926,21 +977,53 @@ class AppController extends ChangeNotifier {
     viewingVoiceStage = false;
     selectedServer = server;
     replyingTo = null;
+    editingMessage = null;
+    activeThreadParent = null;
+    activeThreadMessages = [];
+
+    // 0ms Stale-While-Revalidate instant render if server was visited previously
+    final cachedBundle = _serverBundleCache[server.id];
+    if (cachedBundle != null) {
+      selectedServer = cachedBundle.server;
+      channels = cachedBundle.channels;
+      roles = cachedBundle.roles;
+      members = cachedBundle.members;
+      _syncPresenceAcrossCaches();
+      final cachedFirst = textChannels.isNotEmpty
+          ? textChannels.first
+          : (channels.isNotEmpty ? channels.first : null);
+      if (cachedFirst != null && cachedFirst.type == ChannelType.text) {
+        selectedChannel = cachedFirst;
+        messages = _channelMessageCache[cachedFirst.id] ?? const [];
+      }
+    }
     notifyListeners();
 
     try {
       final details = await api.getServerDetails(server.id);
-      selectedServer = VoxServer.fromJson(details['server'] as Map<String, dynamic>);
-      channels = (details['channels'] as List<dynamic>? ?? [])
+      if (selectedServer?.id != server.id) return;
+      final freshServer = VoxServer.fromJson(details['server'] as Map<String, dynamic>);
+      final freshChannels = (details['channels'] as List<dynamic>? ?? [])
           .map((e) => Channel.fromJson(e as Map<String, dynamic>))
           .toList();
-      roles = (details['roles'] as List<dynamic>? ?? [])
+      final freshRoles = (details['roles'] as List<dynamic>? ?? [])
           .map((e) => ServerRole.fromJson(e as Map<String, dynamic>))
           .toList();
-      members = (details['members'] as List<dynamic>? ?? [])
+      final freshMembers = (details['members'] as List<dynamic>? ?? [])
           .map((e) => ServerMember.fromJson(e as Map<String, dynamic>))
           .toList();
+
+      selectedServer = freshServer;
+      channels = freshChannels;
+      roles = freshRoles;
+      members = freshMembers;
       _syncPresenceAcrossCaches();
+      _serverBundleCache[server.id] = (
+        server: freshServer,
+        channels: freshChannels,
+        roles: freshRoles,
+        members: freshMembers,
+      );
 
       final rawVoiceRooms = details['voiceRooms'];
       if (rawVoiceRooms is Map) {
@@ -963,18 +1046,33 @@ class AppController extends ChangeNotifier {
       _realtime.joinTopic('server:${server.id}');
 
       final firstText = textChannels.isNotEmpty ? textChannels.first : null;
-      if (firstText != null) {
-        await selectChannel(firstText);
-      } else if (channels.isNotEmpty) {
-        await selectChannel(channels.first);
+      final targetCh =
+          (selectedChannel != null && freshChannels.any((c) => c.id == selectedChannel!.id))
+              ? freshChannels.firstWhere((c) => c.id == selectedChannel!.id)
+              : (firstText ?? (channels.isNotEmpty ? channels.first : null));
+
+      if (targetCh != null) {
+        await selectChannel(targetCh);
+        // Prefetch remaining text channels in background so switching channels is 0ms!
+        for (final other in textChannels.where((c) => c.id != targetCh.id).take(4)) {
+          if (!_channelMessageCache.containsKey(other.id)) {
+            unawaited(
+              api.listMessages(other.id).then((msgs) {
+                _channelMessageCache[other.id] = msgs;
+              }).catchError((_) {}),
+            );
+          }
+        }
       } else {
         selectedChannel = null;
         messages = [];
         notifyListeners();
       }
     } catch (e) {
-      reportError('Não foi possível abrir o servidor ${server.name}', e,
-          onRetry: () => selectServer(server));
+      if (cachedBundle == null) {
+        reportError('Não foi possível abrir o servidor ${server.name}', e,
+            onRetry: () => selectServer(server));
+      }
     }
   }
 
@@ -1004,15 +1102,23 @@ class AppController extends ChangeNotifier {
     editingMessage = null;
     activeThreadParent = null;
     activeThreadMessages = [];
+    // Instant 0ms message swap from cache (no stale messages from previous channel!)
+    messages = _channelMessageCache[channel.id] ?? const [];
+    _realtime.joinTopic('channel:${channel.id}');
     notifyListeners();
 
     try {
-      messages = await api.listMessages(channel.id);
-      _realtime.joinTopic('channel:${channel.id}');
-      notifyListeners();
+      final fresh = await api.listMessages(channel.id);
+      _channelMessageCache[channel.id] = fresh;
+      if (selectedChannel?.id == channel.id && activeSection == ActiveSection.server) {
+        messages = fresh;
+        notifyListeners();
+      }
     } catch (e) {
-      reportError('Erro ao carregar #${channel.name}', e,
-          onRetry: () => selectChannel(channel));
+      if (!_channelMessageCache.containsKey(channel.id)) {
+        reportError('Erro ao carregar #${channel.name}', e,
+            onRetry: () => selectChannel(channel));
+      }
     }
   }
 
@@ -1066,15 +1172,22 @@ class AppController extends ChangeNotifier {
     editingMessage = null;
     activeThreadParent = null;
     activeThreadMessages = [];
+    messages = _dmMessageCache[thread.id] ?? const [];
+    _realtime.joinTopic('dm:${thread.id}');
     notifyListeners();
 
     try {
-      messages = await api.listDmMessages(thread.id);
-      _realtime.joinTopic('dm:${thread.id}');
-      notifyListeners();
+      final fresh = await api.listDmMessages(thread.id);
+      _dmMessageCache[thread.id] = fresh;
+      if (selectedDm?.id == thread.id && activeSection == ActiveSection.dms) {
+        messages = fresh;
+        notifyListeners();
+      }
     } catch (e) {
-      reportError('Falha ao carregar conversa com ${thread.peer.displayName}', e,
-          onRetry: () => selectDmThread(thread));
+      if (!_dmMessageCache.containsKey(thread.id)) {
+        reportError('Falha ao carregar conversa com ${thread.peer.displayName}', e,
+            onRetry: () => selectDmThread(thread));
+      }
     }
   }
 
@@ -1392,35 +1505,91 @@ class AppController extends ChangeNotifier {
         return;
       }
 
-      final replyId = replyingTo?.id;
+      final replyTarget = replyingTo;
+      final replyId = replyTarget?.id;
       replyingTo = null;
 
-      if (activeSection == ActiveSection.dms && selectedDm != null) {
-        final msg = await api.sendDmMessage(
-          threadId: selectedDm!.id,
+      // 0ms Optimistic UI insertion for instant perceived chat latency
+      final me = currentUser;
+      final isServerEvaluatedCommand = trimmed.startsWith('/roll') ||
+          trimmed.startsWith('/r ') ||
+          trimmed.startsWith('/vtm') ||
+          trimmed.startsWith('/omen') ||
+          (rollFormula != null && rollFormula.trim().isNotEmpty) ||
+          poll != null;
+
+      String? optimisticId;
+      if (me != null &&
+          !isServerEvaluatedCommand &&
+          uploadedImageUrl == null &&
+          uploadedAttachmentUrl == null) {
+        optimisticId = 'optimistic-${DateTime.now().microsecondsSinceEpoch}';
+        final mem = (activeSection == ActiveSection.server) ? myMembership : null;
+        final optimisticMsg = ChatMessage(
+          id: optimisticId,
+          channelId: activeSection == ActiveSection.dms ? selectedDm?.id : selectedChannel?.id,
+          authorId: me.id,
+          authorName: mem?.displayName ?? me.displayName,
+          authorHandle: me.handle,
+          authorAvatarColor: me.avatarColor,
+          authorPhotoUrl: mem?.photoUrl ?? me.photoUrl,
+          authorAvatarFrame: me.avatarFrame,
+          authorRoleName: mem?.roleName,
+          authorRoleColor: mem?.roleColor,
           content: trimmed,
-          imageUrl: uploadedImageUrl,
-          attachmentUrl: uploadedAttachmentUrl,
-          attachmentName: uploadedAttachmentName,
-          replyToMessageId: replyId,
-          poll: poll,
-          rollFormula: rollFormula,
+          replyToMessageId: replyTarget?.id,
+          replyToAuthorName: replyTarget?.authorName,
+          replyToPreview: replyTarget?.content,
+          createdAt: DateTime.now(),
         );
-        _upsertMessage(msg);
-      } else if (selectedChannel != null) {
-        final msg = await api.sendMessage(
-          channelId: selectedChannel!.id,
-          content: trimmed,
-          imageUrl: uploadedImageUrl,
-          attachmentUrl: uploadedAttachmentUrl,
-          attachmentName: uploadedAttachmentName,
-          replyToMessageId: replyId,
-          poll: poll,
-          rollFormula: rollFormula,
-        );
-        _upsertMessage(msg);
+        messages = [...messages, optimisticMsg];
+        notifyListeners();
       }
-      notifyListeners();
+
+      try {
+        if (activeSection == ActiveSection.dms && selectedDm != null) {
+          final dmId = selectedDm!.id;
+          final msg = await api.sendDmMessage(
+            threadId: dmId,
+            content: trimmed,
+            imageUrl: uploadedImageUrl,
+            attachmentUrl: uploadedAttachmentUrl,
+            attachmentName: uploadedAttachmentName,
+            replyToMessageId: replyId,
+            poll: poll,
+            rollFormula: rollFormula,
+          );
+          if (optimisticId != null) {
+            messages = messages.where((m) => m.id != optimisticId).toList();
+          }
+          _upsertMessage(msg);
+          _dmMessageCache[dmId] = messages;
+        } else if (selectedChannel != null) {
+          final chId = selectedChannel!.id;
+          final msg = await api.sendMessage(
+            channelId: chId,
+            content: trimmed,
+            imageUrl: uploadedImageUrl,
+            attachmentUrl: uploadedAttachmentUrl,
+            attachmentName: uploadedAttachmentName,
+            replyToMessageId: replyId,
+            poll: poll,
+            rollFormula: rollFormula,
+          );
+          if (optimisticId != null) {
+            messages = messages.where((m) => m.id != optimisticId).toList();
+          }
+          _upsertMessage(msg);
+          _channelMessageCache[chId] = messages;
+        }
+        notifyListeners();
+      } catch (sendErr) {
+        if (optimisticId != null) {
+          messages = messages.where((m) => m.id != optimisticId).toList();
+          notifyListeners();
+        }
+        rethrow;
+      }
     } catch (e) {
       reportError('Falha ao enviar mensagem', e);
       rethrow;
@@ -2829,19 +2998,36 @@ class AppController extends ChangeNotifier {
   }
 
   void _upsertMessage(ChatMessage msg) {
+    // Reconcile any pending local optimistic bubble if WebSocket echo arrives before HTTP response
+    int optIdx = -1;
+    if (msg.authorId == currentUser?.id) {
+      optIdx = messages.indexWhere(
+        (m) => m.id.startsWith('optimistic-') && m.content == msg.content,
+      );
+    }
     final idx = messages.indexWhere((m) => m.id == msg.id);
     if (idx >= 0) {
-      messages = [...messages]..[idx] = msg;
+      final next = [...messages]..[idx] = msg;
+      messages = optIdx >= 0 ? next.where((m) => m.id != messages[optIdx].id).toList() : next;
+    } else if (optIdx >= 0) {
+      messages = [...messages]..[optIdx] = msg;
     } else {
       messages = [...messages, msg];
+    }
+    if (activeSection == ActiveSection.server && selectedChannel != null) {
+      _channelMessageCache[selectedChannel!.id] = messages;
+    } else if (activeSection == ActiveSection.dms && selectedDm != null) {
+      _dmMessageCache[selectedDm!.id] = messages;
     }
   }
 
   @override
   void dispose() {
+    _cloudWarmTimer?.cancel();
     _typingClearTimer?.cancel();
     _realtime.disconnect();
     _voice.leave();
+    api.dispose();
     super.dispose();
   }
 }

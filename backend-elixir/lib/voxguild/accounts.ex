@@ -4,9 +4,10 @@ defmodule VoxGuild.Accounts do
   alias VoxGuild.Repo
 
   def register_user(attrs) do
-    %User{}
-    |> User.registration_changeset(attrs)
-    |> Repo.insert()
+    with {:ok, user} <- %User{} |> User.registration_changeset(attrs) |> Repo.insert() do
+      put_user_cache(user)
+      {:ok, user}
+    end
   end
 
   def authenticate_user(identifier, password)
@@ -35,6 +36,62 @@ defmodule VoxGuild.Accounts do
   end
 
   def get_user(id) when is_binary(id), do: Repo.get(User, id)
+
+  @user_cache_table :voxguild_user_cache
+  @user_cache_ttl_ms 20_000
+
+  def get_user_cached(id) when is_binary(id) do
+    if Application.get_env(:voxguild, :env) == :test do
+      get_user(id)
+    else
+      ensure_user_cache_table()
+      now = System.monotonic_time(:millisecond)
+
+      case :ets.lookup(@user_cache_table, id) do
+        [{^id, %User{} = cached, expires_at}] when expires_at > now ->
+          cached
+
+        _ ->
+          case Repo.get(User, id) do
+            %User{} = user ->
+              put_user_cache(user)
+              user
+
+            nil ->
+              nil
+          end
+      end
+    end
+  end
+
+  def put_user_cache(%User{id: id} = user) when is_binary(id) do
+    ensure_user_cache_table()
+    expires_at = System.monotonic_time(:millisecond) + @user_cache_ttl_ms
+    :ets.insert(@user_cache_table, {id, user, expires_at})
+    user
+  rescue
+    _ -> user
+  end
+
+  def invalidate_user_cache(id) when is_binary(id) do
+    if :ets.whereis(@user_cache_table) != :undefined do
+      :ets.delete(@user_cache_table, id)
+    end
+
+    :ok
+  rescue
+    _ -> :ok
+  end
+
+  defp ensure_user_cache_table do
+    if :ets.whereis(@user_cache_table) == :undefined do
+      :ets.new(@user_cache_table, [:named_table, :public, :set, read_concurrency: true])
+    end
+
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
 
   def get_user_by_handle(handle) when is_binary(handle) do
     cleaned = handle |> String.trim() |> String.trim_leading("@") |> String.downcase()
@@ -79,6 +136,8 @@ defmodule VoxGuild.Accounts do
 
   def update_profile(%User{} = user, attrs) do
     with {:ok, updated} <- user |> User.profile_changeset(attrs) |> Repo.update() do
+      put_user_cache(updated)
+
       if Process.whereis(VoxGuild.PubSub) do
         Phoenix.PubSub.broadcast(
           VoxGuild.PubSub,
@@ -94,9 +153,13 @@ defmodule VoxGuild.Accounts do
   def change_password(%User{} = user, current_password, new_password)
       when is_binary(current_password) and is_binary(new_password) do
     if Pbkdf2.verify_pass(current_password, user.password_hash) do
-      user
-      |> User.password_changeset(%{"password" => new_password})
-      |> Repo.update()
+      with {:ok, updated} <-
+             user
+             |> User.password_changeset(%{"password" => new_password})
+             |> Repo.update() do
+        put_user_cache(updated)
+        {:ok, updated}
+      end
     else
       {:error, :invalid_current_password}
     end

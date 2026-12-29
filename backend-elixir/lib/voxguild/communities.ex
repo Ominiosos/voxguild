@@ -5,14 +5,32 @@ defmodule VoxGuild.Communities do
   alias VoxGuild.Repo
 
   def list_user_servers(%User{id: user_id}) do
-    Server
-    |> join(:inner, [s], m in ServerMember, on: m.server_id == s.id and m.user_id == ^user_id)
-    |> order_by([s], asc: s.inserted_at)
-    |> Repo.all()
-    |> Enum.map(fn s ->
-      count = Repo.aggregate(from(m in ServerMember, where: m.server_id == ^s.id), :count, :id)
-      Server.to_json(s, count)
-    end)
+    servers =
+      Server
+      |> join(:inner, [s], m in ServerMember, on: m.server_id == s.id and m.user_id == ^user_id)
+      |> order_by([s], asc: s.inserted_at)
+      |> Repo.all()
+
+    case servers do
+      [] ->
+        []
+
+      _ ->
+        server_ids = Enum.map(servers, & &1.id)
+
+        counts_by_id =
+          from(m in ServerMember,
+            where: m.server_id in ^server_ids,
+            group_by: m.server_id,
+            select: {m.server_id, count(m.id)}
+          )
+          |> Repo.all()
+          |> Map.new()
+
+        Enum.map(servers, fn s ->
+          Server.to_json(s, Map.get(counts_by_id, s.id, 1))
+        end)
+    end
   end
 
   def get_server(server_id), do: Repo.get(Server, server_id)
@@ -30,12 +48,60 @@ defmodule VoxGuild.Communities do
     |> Repo.exists?()
   end
 
+  defp parallel_db_enabled? do
+    VoxGuild.Repo.__adapter__() != Ecto.Adapters.SQLite3
+  end
+
   def get_server_details(server_id, user_id) do
-    with %Server{} = server <- Repo.get(Server, server_id),
-         %ServerMember{} <- get_member(server_id, user_id) do
-      channels = list_channels(server_id)
-      roles = list_roles(server_id)
-      members = list_members(server_id, server.owner_id, user_id)
+    {server, is_member, channels, roles, raw_members} =
+      if parallel_db_enabled?() do
+        t_server = Task.async(fn -> Repo.get(Server, server_id) end)
+        t_member = Task.async(fn -> member?(server_id, user_id) end)
+        t_channels = Task.async(fn -> list_channels(server_id) end)
+        t_roles = Task.async(fn -> list_roles(server_id) end)
+
+        t_members =
+          Task.async(fn ->
+            ServerMember
+            |> where([m], m.server_id == ^server_id)
+            |> preload([:user, :role])
+            |> order_by([m], asc: m.inserted_at)
+            |> Repo.all()
+          end)
+
+        {
+          Task.await(t_server, 15_000),
+          Task.await(t_member, 15_000),
+          Task.await(t_channels, 15_000),
+          Task.await(t_roles, 15_000),
+          Task.await(t_members, 15_000)
+        }
+      else
+        srv = Repo.get(Server, server_id)
+        mem_ok = if srv, do: member?(server_id, user_id), else: false
+        chs = if mem_ok, do: list_channels(server_id), else: []
+        rls = if mem_ok, do: list_roles(server_id), else: []
+
+        mems =
+          if mem_ok do
+            ServerMember
+            |> where([m], m.server_id == ^server_id)
+            |> preload([:user, :role])
+            |> order_by([m], asc: m.inserted_at)
+            |> Repo.all()
+          else
+            []
+          end
+
+        {srv, mem_ok, chs, rls, mems}
+      end
+
+    with %Server{} = server <- server,
+         true <- is_member do
+      members =
+        raw_members
+        |> Enum.map(&ServerMember.to_json(&1, server.owner_id, user_id))
+        |> Enum.sort_by(fn m -> {-m.rolePriority, String.downcase(m.displayName)} end)
 
       voice_rooms =
         if Process.whereis(VoxGuildWeb.Presence) do
@@ -61,7 +127,7 @@ defmodule VoxGuild.Communities do
          voiceRooms: voice_rooms
        }}
     else
-      nil -> {:error, :not_found}
+      _ -> {:error, :not_found}
     end
   end
 

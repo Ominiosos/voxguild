@@ -211,14 +211,22 @@ class HomeShell extends StatelessWidget {
             selected: false,
             onTap: () => showJoinInviteDialog(context, c),
           ),
-          const SizedBox(height: 10),
-          const Tooltip(
-            message: 'Ominiosos • Sociedade Secreta',
-            child: Padding(
-              padding: EdgeInsets.only(bottom: 2),
-              child: OminiososMonogram(height: 17, opacity: 0.78),
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Divider(
+              height: 1,
+              color: VoxColors.graphiteBorder.withValues(alpha: 0.7),
             ),
           ),
+          const SizedBox(height: 14),
+          const Tooltip(
+            message: 'Ominiosos • Sociedade Secreta',
+            child: Center(
+              child: OminiososMonogram(height: 22, opacity: 0.88),
+            ),
+          ),
+          const SizedBox(height: 10),
         ],
       ),
     );
@@ -242,16 +250,15 @@ class HomeShell extends StatelessWidget {
             _buildServerSidebarHeader(context, c, canManageCh)
           else
             Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              height: 56,
+              padding: const EdgeInsets.only(left: 24, right: 12),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: VoxColors.graphiteBorder)),
               ),
               child: Row(
                 children: [
-                  const Expanded(
-                    child: OminiososWordmark(fontSize: 13.5),
-                  ),
+                  const OminiososWordmark(fontSize: 12.5),
+                  const Spacer(),
                   IconButton(
                     tooltip: 'Nova Mensagem Direta',
                     visualDensity: VisualDensity.compact,
@@ -1095,21 +1102,6 @@ class _BadRollsFloatingCrestButtonState
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
-                if (widget.selected)
-                  Positioned(
-                    left: 5,
-                    child: Transform.rotate(
-                      angle: 0.785398,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: VoxColors.ominiososGold,
-                          borderRadius: BorderRadius.circular(1.4),
-                        ),
-                      ),
-                    ),
-                  ),
                 AnimatedScale(
                   scale: active ? 1.07 : 1.0,
                   duration: const Duration(milliseconds: 160),
@@ -1123,7 +1115,7 @@ class _BadRollsFloatingCrestButtonState
                             boxShadow: [
                               BoxShadow(
                                 color: VoxColors.ominiososGold.withValues(
-                                  alpha: widget.selected ? 0.30 : 0.18,
+                                  alpha: widget.selected ? 0.28 : 0.16,
                                 ),
                                 blurRadius: 18,
                                 spreadRadius: 1,

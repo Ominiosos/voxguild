@@ -11,35 +11,80 @@ defmodule VoxGuild.Messaging do
   # Server Channel Messages
   # ==============================
 
+  defp parallel_db_enabled? do
+    VoxGuild.Repo.__adapter__() != Ecto.Adapters.SQLite3
+  end
+
   def list_messages(%User{} = user, channel_id, limit \\ 100) do
-    with %Channel{} = channel <- Communities.get_channel(channel_id),
-         true <- Communities.member?(channel.server_id, user.id) do
-      roles_by_user = load_role_meta(channel.server_id)
+    {channel, rows} =
+      if parallel_db_enabled?() do
+        t_ch = Task.async(fn -> Communities.get_channel(channel_id) end)
 
-      rows =
-        Message
-        |> where([m], m.channel_id == ^channel_id and is_nil(m.parent_message_id))
-        |> order_by([m], desc: m.inserted_at)
-        |> limit(^limit)
-        |> preload(:author)
-        |> Repo.all()
-        |> Enum.reverse()
+        t_rows =
+          Task.async(fn ->
+            Message
+            |> where([m], m.channel_id == ^channel_id and is_nil(m.parent_message_id))
+            |> order_by([m], desc: m.inserted_at)
+            |> limit(^limit)
+            |> preload(:author)
+            |> Repo.all()
+            |> Enum.reverse()
+          end)
 
-      reply_counts = load_thread_reply_counts(Enum.map(rows, & &1.id))
+        {Task.await(t_ch, 15_000), Task.await(t_rows, 15_000)}
+      else
+        ch = Communities.get_channel(channel_id)
 
-      messages =
-        Enum.map(rows, fn m ->
-          Message.to_json(
-            m,
-            Map.get(roles_by_user, m.author_id, %{}),
-            %{thread_reply_count: Map.get(reply_counts, m.id, 0)}
-          )
-        end)
+        r =
+          if ch do
+            Message
+            |> where([m], m.channel_id == ^channel_id and is_nil(m.parent_message_id))
+            |> order_by([m], desc: m.inserted_at)
+            |> limit(^limit)
+            |> preload(:author)
+            |> Repo.all()
+            |> Enum.reverse()
+          else
+            []
+          end
 
-      {:ok, messages}
-    else
-      nil -> {:error, :not_found}
-      false -> {:error, :forbidden}
+        {ch, r}
+      end
+
+    case channel do
+      nil ->
+        {:error, :not_found}
+
+      %Channel{} = channel ->
+        row_ids = Enum.map(rows, & &1.id)
+
+        {is_member, roles_by_user, reply_counts} =
+          if parallel_db_enabled?() do
+            t_mem = Task.async(fn -> Communities.member?(channel.server_id, user.id) end)
+            t_roles = Task.async(fn -> load_role_meta(channel.server_id) end)
+            t_replies = Task.async(fn -> load_thread_reply_counts(row_ids) end)
+            {Task.await(t_mem, 15_000), Task.await(t_roles, 15_000), Task.await(t_replies, 15_000)}
+          else
+            mem_ok = Communities.member?(channel.server_id, user.id)
+            r_meta = if mem_ok, do: load_role_meta(channel.server_id), else: %{}
+            r_cnt = if mem_ok, do: load_thread_reply_counts(row_ids), else: %{}
+            {mem_ok, r_meta, r_cnt}
+          end
+
+        if is_member do
+          messages =
+            Enum.map(rows, fn m ->
+              Message.to_json(
+                m,
+                Map.get(roles_by_user, m.author_id, %{}),
+                %{thread_reply_count: Map.get(reply_counts, m.id, 0)}
+              )
+            end)
+
+          {:ok, messages}
+        else
+          {:error, :forbidden}
+        end
     end
   end
 
@@ -181,7 +226,7 @@ defmodule VoxGuild.Messaging do
         })
 
       with {:ok, msg} <- Repo.insert(changeset) do
-        msg = Repo.preload(msg, :author)
+        msg = %{msg | author: user}
         role_meta = load_single_role_meta(channel.server_id, user.id)
         payload = Message.to_json(msg, role_meta)
 

@@ -180,25 +180,37 @@ class OminiososWordmark extends StatelessWidget {
   final bool showSubtitle;
   final bool stacked;
 
+  // Exact intrinsic aspect ratios of our trimmed official PNG assets:
+  // ominiosos_logo.png    = 1200 x 283 (4.240)
+  // ominiosos_stacked.png = 1200 x 896 (1.339)
+  static const double _horizontalRatio = 1200.0 / 283.0;
+  static const double _stackedRatio = 1200.0 / 896.0;
+
   @override
   Widget build(BuildContext context) {
-    final logoHeight = stacked ? (fontSize * 3.8) : (fontSize * 1.95);
+    final logoHeight = stacked ? (fontSize * 3.6) : (fontSize * 1.75);
+    final logoWidth = logoHeight * (stacked ? _stackedRatio : _horizontalRatio);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Image.asset(
-          stacked
-              ? 'assets/images/ominiosos_stacked.png'
-              : 'assets/images/ominiosos_logo.png',
+        SizedBox(
+          width: logoWidth,
           height: logoHeight,
-          fit: BoxFit.contain,
-          alignment: Alignment.centerLeft,
-          filterQuality: FilterQuality.high,
-          isAntiAlias: true,
+          child: Image.asset(
+            stacked
+                ? 'assets/images/ominiosos_stacked.png'
+                : 'assets/images/ominiosos_logo.png',
+            width: logoWidth,
+            height: logoHeight,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            filterQuality: FilterQuality.high,
+            isAntiAlias: true,
+          ),
         ),
         if (showSubtitle) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           Text(
             'DEPARTAMENTO DE CONSPIRAÇÕES LÚDICAS',
             style: TextStyle(
@@ -215,27 +227,35 @@ class OminiososWordmark extends StatelessWidget {
   }
 }
 
-/// Official `Ƨ0S` Spectra Yellow monogram seal (transparent PNG).
+/// Official `Ƨ0S` Spectra Yellow monogram seal (transparent PNG, exact 316:210 ratio).
 class OminiososMonogram extends StatelessWidget {
   const OminiososMonogram({
     super.key,
-    this.height = 18,
+    this.height = 22,
     this.opacity = 0.88,
   });
 
   final double height;
   final double opacity;
 
+  static const double _intrinsicRatio = 316.0 / 210.0;
+
   @override
   Widget build(BuildContext context) {
+    final width = height * _intrinsicRatio;
     return Opacity(
       opacity: opacity,
-      child: Image.asset(
-        'assets/images/ominiosos_monogram.png',
+      child: SizedBox(
+        width: width,
         height: height,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        isAntiAlias: true,
+        child: Image.asset(
+          'assets/images/ominiosos_monogram.png',
+          width: width,
+          height: height,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          isAntiAlias: true,
+        ),
       ),
     );
   }

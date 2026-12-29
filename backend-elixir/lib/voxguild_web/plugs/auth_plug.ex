@@ -9,7 +9,7 @@ defmodule VoxGuildWeb.Plugs.AuthPlug do
   def call(conn, _opts) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          {:ok, %{"sub" => user_id} = claims} <- Token.verify_auth_token(token),
-         %{} = user <- Accounts.get_user(user_id) do
+         %{} = user <- Accounts.get_user_cached(user_id) do
       conn
       |> assign(:current_user, user)
       |> assign(:auth_claims, claims)

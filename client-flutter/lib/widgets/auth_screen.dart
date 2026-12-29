@@ -301,9 +301,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment:
+                                wide ? MainAxisAlignment.end : MainAxisAlignment.spaceBetween,
                             children: [
-                              const OminiososWordmark(fontSize: 12),
+                              if (!wide) const OminiososMonogram(height: 22),
                               InkWell(
                                 borderRadius: BorderRadius.circular(99),
                                 onTap: () => showServerConfigDialog(

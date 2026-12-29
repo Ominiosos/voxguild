@@ -14,11 +14,33 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
+  final http.Client _http = http.Client();
   String? token;
+
+  void dispose() {
+    try {
+      _http.close();
+    } catch (_) {}
+  }
+
+  /// Keeps persistent TLS sockets warm to both the Elixir API and Go Voice SFU
+  /// so Render Free instances never spin down while BadRolls is open.
+  Future<void> warmUpCloud() async {
+    try {
+      await Future.wait([
+        _http.get(_uri('/api/health')).timeout(const Duration(seconds: 25)),
+        if (VoxConfig.apiBaseUrl.contains('onrender.com'))
+          _http
+              .get(Uri.parse('https://voxguild-voice.onrender.com/health'))
+              .timeout(const Duration(seconds: 25)),
+      ]);
+    } catch (_) {}
+  }
 
   Map<String, String> _headers({bool json = true}) => {
         if (json) 'Content-Type': 'application/json',
         'Accept': 'application/json',
+        'Connection': 'keep-alive',
         if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
       };
 
@@ -49,7 +71,7 @@ class ApiClient {
     required String handle,
     String avatarColor = '#FFC400',
   }) async {
-    final resp = await http.post(
+    final resp = await _http.post(
       _uri('/api/auth/register'),
       headers: _headers(),
       body: jsonEncode({
@@ -71,7 +93,7 @@ class ApiClient {
     required String email,
     required String password,
   }) async {
-    final resp = await http.post(
+    final resp = await _http.post(
       _uri('/api/auth/login'),
       headers: _headers(),
       body: jsonEncode({'email': email, 'password': password}),
@@ -84,7 +106,7 @@ class ApiClient {
   }
 
   Future<({String token, UserProfile user})> refreshAuthSession() async {
-    final resp = await http.post(_uri('/api/auth/refresh'), headers: _headers());
+    final resp = await _http.post(_uri('/api/auth/refresh'), headers: _headers());
     if (resp.statusCode == 404) {
       final u = await getMe();
       return (token: token ?? '', user: u);
@@ -99,14 +121,14 @@ class ApiClient {
   Future<void> logoutServer() async {
     if (token == null || token!.isEmpty) return;
     try {
-      await http
+      await _http
           .post(_uri('/api/auth/logout'), headers: _headers())
           .timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
 
   Future<UserProfile> getMe() async {
-    final data = await _handle(await http.get(_uri('/api/me'), headers: _headers()));
+    final data = await _handle(await _http.get(_uri('/api/me'), headers: _headers()));
     return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
   }
 
@@ -141,7 +163,7 @@ class ApiClient {
     if (statusEmoji != null) body['statusEmoji'] = statusEmoji;
     if (customStatus != null) body['customStatus'] = customStatus;
     if (allowDms != null) body['allowDms'] = allowDms;
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/me'),
       headers: _headers(),
       body: jsonEncode(body),
@@ -159,7 +181,7 @@ class ApiClient {
     if (nickname != null) body['nickname'] = nickname;
     if (serverAvatarUrl != null) body['serverAvatarUrl'] = serverAvatarUrl;
     if (serverBannerUrl != null) body['serverBannerUrl'] = serverBannerUrl;
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/servers/$serverId/profile'),
       headers: _headers(),
       body: jsonEncode(body),
@@ -168,7 +190,7 @@ class ApiClient {
   }
 
   Future<List<CustomEmojiAsset>> listCustomAssets() async {
-    final data = await _handle(await http.get(_uri('/api/emojis'), headers: _headers()));
+    final data = await _handle(await _http.get(_uri('/api/emojis'), headers: _headers()));
     return (data['assets'] as List<dynamic>? ?? [])
         .map((e) => CustomEmojiAsset.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -180,7 +202,7 @@ class ApiClient {
     String kind = 'EMOJI',
     String? serverId,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/emojis'),
       headers: _headers(),
       body: jsonEncode({
@@ -194,14 +216,14 @@ class ApiClient {
   }
 
   Future<void> deleteCustomAsset(String id) async {
-    await _handle(await http.delete(_uri('/api/emojis/$id'), headers: _headers()));
+    await _handle(await _http.delete(_uri('/api/emojis/$id'), headers: _headers()));
   }
 
   Future<({String token, UserProfile user})> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/me/password'),
       headers: _headers(),
       body: jsonEncode({
@@ -217,7 +239,7 @@ class ApiClient {
 
   Future<List<UserProfile>> searchUsers(String query) async {
     final data = await _handle(
-      await http.get(_uri('/api/users/search', {'q': query}), headers: _headers()),
+      await _http.get(_uri('/api/users/search', {'q': query}), headers: _headers()),
     );
     return (data['users'] as List<dynamic>? ?? [])
         .map((e) => UserProfile.fromJson(e as Map<String, dynamic>))
@@ -225,7 +247,7 @@ class ApiClient {
   }
 
   Future<FriendsOverview> getFriendsOverview() async {
-    final data = await _handle(await http.get(_uri('/api/friends'), headers: _headers()));
+    final data = await _handle(await _http.get(_uri('/api/friends'), headers: _headers()));
     return FriendsOverview.fromJson(data);
   }
 
@@ -233,7 +255,7 @@ class ApiClient {
     String? handle,
     String? userId,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/friends/request'),
       headers: _headers(),
       body: jsonEncode({
@@ -250,7 +272,7 @@ class ApiClient {
   }
 
   Future<FriendshipEntry> acceptFriendRequest(String friendshipId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/friends/$friendshipId/accept'),
       headers: _headers(),
       body: jsonEncode({}),
@@ -262,12 +284,12 @@ class ApiClient {
 
   Future<void> removeOrDeclineFriendship(String friendshipId) async {
     await _handle(
-      await http.delete(_uri('/api/friends/$friendshipId'), headers: _headers()),
+      await _http.delete(_uri('/api/friends/$friendshipId'), headers: _headers()),
     );
   }
 
   Future<FriendshipEntry> blockUser(String userId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/friends/block'),
       headers: _headers(),
       body: jsonEncode({'userId': userId}),
@@ -284,7 +306,7 @@ class ApiClient {
     final req = http.MultipartRequest('POST', _uri('/api/uploads'));
     req.headers.addAll(_headers(json: false));
     req.files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
-    final streamed = await req.send();
+    final streamed = await _http.send(req);
     final resp = await http.Response.fromStream(streamed);
     final data = await _handle(resp);
     return (
@@ -301,7 +323,7 @@ class ApiClient {
   }
 
   Future<List<VoxServer>> listServers() async {
-    final data = await _handle(await http.get(_uri('/api/servers'), headers: _headers()));
+    final data = await _handle(await _http.get(_uri('/api/servers'), headers: _headers()));
     return (data['servers'] as List<dynamic>? ?? [])
         .map((e) => VoxServer.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -315,7 +337,7 @@ class ApiClient {
     String? iconUrl,
     String? bannerUrl,
   }) async {
-    final resp = await http.post(
+    final resp = await _http.post(
       _uri('/api/servers'),
       headers: _headers(),
       body: jsonEncode({
@@ -346,7 +368,7 @@ class ApiClient {
     if (accentColor != null) body['accentColor'] = accentColor;
     if (iconUrl != null) body['iconUrl'] = iconUrl;
     if (bannerUrl != null) body['bannerUrl'] = bannerUrl;
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/servers/$serverId'),
       headers: _headers(),
       body: jsonEncode(body),
@@ -355,15 +377,15 @@ class ApiClient {
   }
 
   Future<void> leaveServer(String serverId) async {
-    await _handle(await http.delete(_uri('/api/servers/$serverId/leave'), headers: _headers()));
+    await _handle(await _http.delete(_uri('/api/servers/$serverId/leave'), headers: _headers()));
   }
 
   Future<void> deleteServer(String serverId) async {
-    await _handle(await http.delete(_uri('/api/servers/$serverId'), headers: _headers()));
+    await _handle(await _http.delete(_uri('/api/servers/$serverId'), headers: _headers()));
   }
 
   Future<Map<String, dynamic>> joinByInvite(String inviteCode) async {
-    final resp = await http.post(
+    final resp = await _http.post(
       _uri('/api/servers/join'),
       headers: _headers(),
       body: jsonEncode({'inviteCode': inviteCode.trim().toUpperCase()}),
@@ -372,7 +394,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getServerDetails(String serverId) async {
-    return _handle(await http.get(_uri('/api/servers/$serverId'), headers: _headers()));
+    return _handle(await _http.get(_uri('/api/servers/$serverId'), headers: _headers()));
   }
 
   Future<Channel> createChannel({
@@ -383,7 +405,7 @@ class ApiClient {
     String? category,
     int slowmodeSeconds = 0,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/servers/$serverId/channels'),
       headers: _headers(),
       body: jsonEncode({
@@ -411,7 +433,7 @@ class ApiClient {
     if (category != null) body['category'] = category;
     if (slowmodeSeconds != null) body['slowmodeSeconds'] = slowmodeSeconds;
     if (position != null) body['position'] = position;
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/channels/$channelId'),
       headers: _headers(),
       body: jsonEncode(body),
@@ -420,7 +442,7 @@ class ApiClient {
   }
 
   Future<void> deleteChannel(String channelId) async {
-    await _handle(await http.delete(_uri('/api/channels/$channelId'), headers: _headers()));
+    await _handle(await _http.delete(_uri('/api/channels/$channelId'), headers: _headers()));
   }
 
   Future<ServerRole> createRole({
@@ -433,7 +455,7 @@ class ApiClient {
     bool canModerateMessages = false,
     bool canKickMembers = false,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/servers/$serverId/roles'),
       headers: _headers(),
       body: jsonEncode({
@@ -450,7 +472,7 @@ class ApiClient {
   }
 
   Future<ServerMember> assignRole(String serverId, String userId, String roleId) async {
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/servers/$serverId/members/$userId/role'),
       headers: _headers(),
       body: jsonEncode({'roleId': roleId}),
@@ -459,7 +481,7 @@ class ApiClient {
   }
 
   Future<void> kickMember(String serverId, String userId) async {
-    await _handle(await http.delete(
+    await _handle(await _http.delete(
       _uri('/api/servers/$serverId/members/$userId'),
       headers: _headers(),
     ));
@@ -467,7 +489,7 @@ class ApiClient {
 
   Future<List<ChatMessage>> listMessages(String channelId) async {
     final data = await _handle(
-      await http.get(_uri('/api/channels/$channelId/messages'), headers: _headers()),
+      await _http.get(_uri('/api/channels/$channelId/messages'), headers: _headers()),
     );
     return (data['messages'] as List<dynamic>? ?? [])
         .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
@@ -476,7 +498,7 @@ class ApiClient {
 
   Future<List<ChatMessage>> listPinnedMessages(String channelId) async {
     final data = await _handle(
-      await http.get(_uri('/api/channels/$channelId/pins'), headers: _headers()),
+      await _http.get(_uri('/api/channels/$channelId/pins'), headers: _headers()),
     );
     return (data['messages'] as List<dynamic>? ?? [])
         .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
@@ -487,7 +509,7 @@ class ApiClient {
     String channelId,
     String parentMessageId,
   ) async {
-    final data = await _handle(await http.get(
+    final data = await _handle(await _http.get(
       _uri('/api/channels/$channelId/messages/$parentMessageId/thread'),
       headers: _headers(),
     ));
@@ -500,7 +522,7 @@ class ApiClient {
   }
 
   Future<List<ChatMessage>> searchServerMessages(String serverId, String query) async {
-    final data = await _handle(await http.get(
+    final data = await _handle(await _http.get(
       _uri('/api/servers/$serverId/messages/search', {'q': query}),
       headers: _headers(),
     ));
@@ -521,7 +543,7 @@ class ApiClient {
     Map<String, dynamic>? poll,
     String? rollFormula,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/channels/$channelId/messages'),
       headers: _headers(),
       body: jsonEncode({
@@ -540,7 +562,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> editMessage(String channelId, String messageId, String content) async {
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/channels/$channelId/messages/$messageId'),
       headers: _headers(),
       body: jsonEncode({'content': content}),
@@ -549,7 +571,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> togglePinMessage(String channelId, String messageId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/channels/$channelId/messages/$messageId/pin'),
       headers: _headers(),
       body: jsonEncode({}),
@@ -558,7 +580,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> votePoll(String channelId, String messageId, String optionId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/channels/$channelId/messages/$messageId/vote'),
       headers: _headers(),
       body: jsonEncode({'optionId': optionId}),
@@ -567,7 +589,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> toggleReaction(String channelId, String messageId, String emoji) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/channels/$channelId/messages/$messageId/reactions'),
       headers: _headers(),
       body: jsonEncode({'emoji': emoji}),
@@ -576,14 +598,14 @@ class ApiClient {
   }
 
   Future<void> deleteMessage(String channelId, String messageId) async {
-    await _handle(await http.delete(
+    await _handle(await _http.delete(
       _uri('/api/channels/$channelId/messages/$messageId'),
       headers: _headers(),
     ));
   }
 
   Future<VoiceSessionInfo> issueVoiceToken(String channelId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/channels/$channelId/voice/token'),
       headers: _headers(),
     ));
@@ -591,7 +613,7 @@ class ApiClient {
   }
 
   Future<VoiceSessionInfo> issueDmVoiceToken(String threadId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms/$threadId/voice/token'),
       headers: _headers(),
     ));
@@ -599,7 +621,7 @@ class ApiClient {
   }
 
   Future<VoiceSessionInfo> issueNettestVoiceToken() async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/voice/nettest'),
       headers: _headers(),
     ));
@@ -607,14 +629,14 @@ class ApiClient {
   }
 
   Future<List<DmThread>> listDmThreads() async {
-    final data = await _handle(await http.get(_uri('/api/dms'), headers: _headers()));
+    final data = await _handle(await _http.get(_uri('/api/dms'), headers: _headers()));
     return (data['threads'] as List<dynamic>? ?? [])
         .map((e) => DmThread.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
   Future<DmThread> openDm(String peerId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms'),
       headers: _headers(),
       body: jsonEncode({'peerId': peerId}),
@@ -624,7 +646,7 @@ class ApiClient {
 
   Future<List<ChatMessage>> listDmMessages(String threadId) async {
     final data = await _handle(
-      await http.get(_uri('/api/dms/$threadId/messages'), headers: _headers()),
+      await _http.get(_uri('/api/dms/$threadId/messages'), headers: _headers()),
     );
     return (data['messages'] as List<dynamic>? ?? [])
         .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
@@ -633,7 +655,7 @@ class ApiClient {
 
   Future<List<ChatMessage>> listDmPinnedMessages(String threadId) async {
     final data = await _handle(
-      await http.get(_uri('/api/dms/$threadId/pins'), headers: _headers()),
+      await _http.get(_uri('/api/dms/$threadId/pins'), headers: _headers()),
     );
     return (data['messages'] as List<dynamic>? ?? [])
         .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
@@ -650,7 +672,7 @@ class ApiClient {
     Map<String, dynamic>? poll,
     String? rollFormula,
   }) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms/$threadId/messages'),
       headers: _headers(),
       body: jsonEncode({
@@ -667,7 +689,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> editDmMessage(String threadId, String messageId, String content) async {
-    final data = await _handle(await http.patch(
+    final data = await _handle(await _http.patch(
       _uri('/api/dms/$threadId/messages/$messageId'),
       headers: _headers(),
       body: jsonEncode({'content': content}),
@@ -676,14 +698,14 @@ class ApiClient {
   }
 
   Future<void> deleteDmMessage(String threadId, String messageId) async {
-    await _handle(await http.delete(
+    await _handle(await _http.delete(
       _uri('/api/dms/$threadId/messages/$messageId'),
       headers: _headers(),
     ));
   }
 
   Future<ChatMessage> toggleDmPinMessage(String threadId, String messageId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms/$threadId/messages/$messageId/pin'),
       headers: _headers(),
       body: jsonEncode({}),
@@ -692,7 +714,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> voteDmPoll(String threadId, String messageId, String optionId) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms/$threadId/messages/$messageId/vote'),
       headers: _headers(),
       body: jsonEncode({'optionId': optionId}),
@@ -701,7 +723,7 @@ class ApiClient {
   }
 
   Future<ChatMessage> toggleDmReaction(String threadId, String messageId, String emoji) async {
-    final data = await _handle(await http.post(
+    final data = await _handle(await _http.post(
       _uri('/api/dms/$threadId/messages/$messageId/reactions'),
       headers: _headers(),
       body: jsonEncode({'emoji': emoji}),
