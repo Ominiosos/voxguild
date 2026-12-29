@@ -69,16 +69,28 @@ defmodule VoxGuildWeb.Router do
     post "/servers", ServerController, :create
     post "/servers/join", ServerController, :join
     get "/servers/:server_id", ServerController, :show
+    patch "/servers/:server_id", ServerController, :update
+    delete "/servers/:server_id", ServerController, :delete
+    delete "/servers/:server_id/leave", ServerController, :leave
     patch "/servers/:server_id/profile", MemberController, :update_my_profile
+    get "/servers/:server_id/messages/search", MessageController, :search
 
     post "/servers/:server_id/channels", ChannelController, :create
+    patch "/channels/:channel_id", ChannelController, :update
+    delete "/channels/:channel_id", ChannelController, :delete
+
     get "/servers/:server_id/roles", RoleController, :index
     post "/servers/:server_id/roles", RoleController, :create
     patch "/servers/:server_id/members/:user_id/role", MemberController, :assign_role
     delete "/servers/:server_id/members/:user_id", MemberController, :kick
 
     get "/channels/:channel_id/messages", MessageController, :index
+    get "/channels/:channel_id/pins", MessageController, :pins
+    get "/channels/:channel_id/messages/:message_id/thread", MessageController, :thread
     post "/channels/:channel_id/messages", MessageController, :create
+    patch "/channels/:channel_id/messages/:message_id", MessageController, :update
+    post "/channels/:channel_id/messages/:message_id/pin", MessageController, :toggle_pin
+    post "/channels/:channel_id/messages/:message_id/vote", MessageController, :vote
     post "/channels/:channel_id/messages/:message_id/reactions", MessageController, :toggle_reaction
     delete "/channels/:channel_id/messages/:message_id", MessageController, :delete
 
@@ -88,8 +100,14 @@ defmodule VoxGuildWeb.Router do
     get "/dms", DmController, :index
     post "/dms", DmController, :open
     get "/dms/:thread_id/messages", DmController, :messages
+    get "/dms/:thread_id/pins", DmController, :pins
     post "/dms/:thread_id/messages", DmController, :create_message
+    patch "/dms/:thread_id/messages/:message_id", DmController, :update_message
+    delete "/dms/:thread_id/messages/:message_id", DmController, :delete_message
+    post "/dms/:thread_id/messages/:message_id/pin", DmController, :toggle_pin
+    post "/dms/:thread_id/messages/:message_id/vote", DmController, :vote
     post "/dms/:thread_id/messages/:message_id/reactions", DmController, :toggle_reaction
+    post "/dms/:thread_id/voice/token", VoiceController, :issue_dm_token
   end
 
   scope "/internal", VoxGuildWeb do

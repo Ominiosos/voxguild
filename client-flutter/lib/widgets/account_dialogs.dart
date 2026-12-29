@@ -386,7 +386,7 @@ class _UpdateAndShareDialogState extends State<_UpdateAndShareDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final portalUrl = '${VoxConfig.apiBaseUrl}/download';
+    const portalUrl = VoxConfig.publicDownloadPortalUrl;
     final hasNewer = _manifest?.isNewerThanCurrent == true;
 
     return Center(
@@ -468,7 +468,7 @@ class _UpdateAndShareDialogState extends State<_UpdateAndShareDialog> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'O VoxGuild fechará e reabrirá sozinho assim que terminar.',
+                  'O BadRolls fechará e reabrirá sozinho assim que terminar.',
                   style: TextStyle(fontSize: 11, color: VoxColors.textMuted),
                 ),
               ] else ...[
@@ -647,11 +647,11 @@ Future<void> showServerConfigDialog(BuildContext context, {VoidCallback? onSaved
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Endereço do Servidor VoxGuild',
+                'Endereço do Servidor BadRolls (Ominiosos)',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  fontFamily: 'SpaceGrotesk',
+                  fontFamily: 'Raleway',
                 ),
               ),
               const SizedBox(height: 6),

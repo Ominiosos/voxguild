@@ -1,8 +1,8 @@
 enum PresenceStatus {
-  online('ONLINE', 'Online'),
-  idle('IDLE', 'Ausente'),
-  dnd('DND', 'Não Perturbe'),
-  offline('OFFLINE', 'Invisível');
+  online('ONLINE', 'Na Ativa'),
+  idle('IDLE', 'Em Transe'),
+  dnd('DND', 'Em Ritual (Não Perturbe)'),
+  offline('OFFLINE', 'Nas Sombras');
 
   const PresenceStatus(this.raw, this.labelPt);
   final String raw;
@@ -35,7 +35,7 @@ class UserProfile {
     required this.avatarColor,
     this.email,
     this.photoUrl,
-    this.bannerColor = '#5865F2',
+    this.bannerColor = '#010813',
     this.bannerUrl,
     this.bannerStyle = 'solid',
     this.profileFlag = '',
@@ -79,12 +79,12 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
         id: (j['id'] ?? '').toString(),
-        displayName: (j['displayName'] ?? 'Usuário').toString(),
+        displayName: (j['displayName'] ?? 'Iniciado').toString(),
         handle: (j['handle'] ?? '').toString(),
-        avatarColor: (j['avatarColor'] ?? '#5865F2').toString(),
+        avatarColor: (j['avatarColor'] ?? '#FFC400').toString(),
         email: j['email']?.toString(),
         photoUrl: j['photoUrl']?.toString(),
-        bannerColor: (j['bannerColor'] ?? j['avatarColor'] ?? '#5865F2').toString(),
+        bannerColor: (j['bannerColor'] ?? j['avatarColor'] ?? '#010813').toString(),
         bannerUrl: j['bannerUrl']?.toString(),
         bannerStyle: (j['bannerStyle'] ?? 'solid').toString(),
         profileFlag: (j['profileFlag'] ?? '').toString(),
@@ -147,6 +147,8 @@ class VoxServer {
     required this.ownerId,
     required this.inviteCode,
     this.description,
+    this.iconUrl,
+    this.bannerUrl,
     this.memberCount = 1,
   });
 
@@ -155,6 +157,8 @@ class VoxServer {
   final String? description;
   final String iconInitials;
   final String accentColor;
+  final String? iconUrl;
+  final String? bannerUrl;
   final String ownerId;
   final String inviteCode;
   final int memberCount;
@@ -163,8 +167,10 @@ class VoxServer {
         id: (j['id'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
         description: j['description']?.toString(),
-        iconInitials: (j['iconInitials'] ?? 'VG').toString(),
-        accentColor: (j['accentColor'] ?? '#5865F2').toString(),
+        iconInitials: (j['iconInitials'] ?? 'BR').toString(),
+        accentColor: (j['accentColor'] ?? '#FFC400').toString(),
+        iconUrl: j['iconUrl']?.toString(),
+        bannerUrl: j['bannerUrl']?.toString(),
         ownerId: (j['ownerId'] ?? '').toString(),
         inviteCode: (j['inviteCode'] ?? '').toString(),
         memberCount: (j['memberCount'] is num) ? (j['memberCount'] as num).toInt() : 1,
@@ -200,7 +206,7 @@ class ServerRole {
         id: (j['id'] ?? '').toString(),
         serverId: (j['serverId'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
-        colorHex: (j['colorHex'] ?? '#949BA4').toString(),
+        colorHex: (j['colorHex'] ?? '#B8C3D9').toString(),
         priority: (j['priority'] is num) ? (j['priority'] as num).toInt() : 0,
         canManageChannels: j['canManageChannels'] == true,
         canManageRoles: j['canManageRoles'] == true,
@@ -222,7 +228,7 @@ class ServerMember {
     this.nickname,
     this.photoUrl,
     this.serverAvatarUrl,
-    this.bannerColor = '#5865F2',
+    this.bannerColor = '#010813',
     this.bannerUrl,
     this.serverBannerUrl,
     this.bannerStyle = 'solid',
@@ -235,8 +241,8 @@ class ServerMember {
     this.customStatus,
     this.isOwner = false,
     this.roleId,
-    this.roleName = 'Membro',
-    this.roleColor = '#949BA4',
+    this.roleName = 'Iniciado',
+    this.roleColor = '#B8C3D9',
     this.rolePriority = 0,
     this.canManageChannels = false,
     this.canManageRoles = false,
@@ -281,14 +287,14 @@ class ServerMember {
         id: (j['id'] ?? '').toString(),
         userId: (j['userId'] ?? '').toString(),
         serverId: (j['serverId'] ?? '').toString(),
-        displayName: (j['displayName'] ?? 'Usuário').toString(),
+        displayName: (j['displayName'] ?? 'Iniciado').toString(),
         globalDisplayName: j['globalDisplayName']?.toString(),
         nickname: j['nickname']?.toString(),
         handle: (j['handle'] ?? '').toString(),
-        avatarColor: (j['avatarColor'] ?? '#5865F2').toString(),
+        avatarColor: (j['avatarColor'] ?? '#FFC400').toString(),
         photoUrl: j['photoUrl']?.toString(),
         serverAvatarUrl: j['serverAvatarUrl']?.toString(),
-        bannerColor: (j['bannerColor'] ?? j['avatarColor'] ?? '#5865F2').toString(),
+        bannerColor: (j['bannerColor'] ?? j['avatarColor'] ?? '#010813').toString(),
         bannerUrl: j['bannerUrl']?.toString(),
         serverBannerUrl: j['serverBannerUrl']?.toString(),
         bannerStyle: (j['bannerStyle'] ?? 'solid').toString(),
@@ -301,8 +307,8 @@ class ServerMember {
         customStatus: j['customStatus']?.toString(),
         isOwner: j['isOwner'] == true,
         roleId: j['roleId']?.toString(),
-        roleName: (j['roleName'] ?? 'Membro').toString(),
-        roleColor: (j['roleColor'] ?? '#949BA4').toString(),
+        roleName: (j['roleName'] ?? 'Iniciado').toString(),
+        roleColor: (j['roleColor'] ?? '#B8C3D9').toString(),
         rolePriority: (j['rolePriority'] is num) ? (j['rolePriority'] as num).toInt() : 0,
         canManageChannels: j['canManageChannels'] == true,
         canManageRoles: j['canManageRoles'] == true,
@@ -319,6 +325,8 @@ class Channel {
     required this.name,
     required this.type,
     this.topic,
+    this.category = '',
+    this.slowmodeSeconds = 0,
     this.position = 0,
   });
 
@@ -327,16 +335,159 @@ class Channel {
   final String name;
   final ChannelType type;
   final String? topic;
+  final String category;
+  final int slowmodeSeconds;
   final int position;
 
-  factory Channel.fromJson(Map<String, dynamic> j) => Channel(
-        id: (j['id'] ?? '').toString(),
-        serverId: (j['serverId'] ?? '').toString(),
-        name: (j['name'] ?? '').toString(),
-        type: ChannelType.fromRaw(j['type']?.toString()),
-        topic: j['topic']?.toString(),
-        position: (j['position'] is num) ? (j['position'] as num).toInt() : 0,
+  String get effectiveCategory {
+    final trimmed = category.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return type == ChannelType.voice ? 'RITUAIS DE VOZ' : 'CÂMARAS DE TEXTO';
+  }
+
+  factory Channel.fromJson(Map<String, dynamic> j) {
+    final t = ChannelType.fromRaw(j['type']?.toString());
+    final rawCat = (j['category'] ?? '').toString().trim();
+    return Channel(
+      id: (j['id'] ?? '').toString(),
+      serverId: (j['serverId'] ?? '').toString(),
+      name: (j['name'] ?? '').toString(),
+      type: t,
+      topic: j['topic']?.toString(),
+      category: rawCat.isNotEmpty
+          ? rawCat
+          : (t == ChannelType.voice ? 'RITUAIS DE VOZ' : 'CÂMARAS DE TEXTO'),
+      slowmodeSeconds:
+          (j['slowmodeSeconds'] is num) ? (j['slowmodeSeconds'] as num).toInt() : 0,
+      position: (j['position'] is num) ? (j['position'] as num).toInt() : 0,
+    );
+  }
+}
+
+class PollOptionData {
+  const PollOptionData({
+    required this.id,
+    required this.label,
+    this.votes = const [],
+  });
+
+  final String id;
+  final String label;
+  final List<String> votes;
+
+  factory PollOptionData.fromJson(Map<String, dynamic> j) => PollOptionData(
+        id: (j['id'] ?? '0').toString(),
+        label: (j['label'] ?? '').toString(),
+        votes: (j['votes'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
       );
+}
+
+class PollData {
+  const PollData({
+    required this.question,
+    required this.options,
+    this.multiSelect = false,
+  });
+
+  final String question;
+  final List<PollOptionData> options;
+  final bool multiSelect;
+
+  int get totalVotes => options.fold<int>(0, (acc, o) => acc + o.votes.length);
+
+  factory PollData.fromJson(Map<String, dynamic> j) => PollData(
+        question: (j['question'] ?? '').toString(),
+        multiSelect: j['multiSelect'] == true,
+        options: (j['options'] as List<dynamic>? ?? [])
+            .whereType<Map>()
+            .map((e) => PollOptionData.fromJson(e.map((k, v) => MapEntry(k.toString(), v))))
+            .toList(),
+      );
+}
+
+class DiceRollData {
+  const DiceRollData({
+    required this.mode,
+    required this.formula,
+    required this.sides,
+    required this.rolls,
+    required this.keptRolls,
+    required this.modifier,
+    required this.total,
+    required this.outcome,
+    required this.omenQuote,
+    this.hungerRolls = const [],
+    this.difficulty,
+    this.entityName,
+    this.label = '',
+    this.isCrit = false,
+    this.isFumble = false,
+    this.isMessyCrit = false,
+    this.isBestialFail = false,
+  });
+
+  final String mode; // 'standard' | 'vtm' | 'omen'
+  final String formula;
+  final int sides;
+  final List<int> rolls;
+  final List<int> hungerRolls;
+  final List<int> keptRolls;
+  final int modifier;
+  final int? difficulty;
+  final int total;
+  final String outcome;
+  final String omenQuote;
+  final String? entityName;
+  final String label;
+  final bool isCrit;
+  final bool isFumble;
+  final bool isMessyCrit;
+  final bool isBestialFail;
+
+  factory DiceRollData.fromJson(Map<String, dynamic> j) {
+    List<int> toInts(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .map((e) => e is num ? e.toInt() : (int.tryParse(e.toString()) ?? 0))
+          .toList();
+    }
+
+    return DiceRollData(
+      mode: (j['mode'] ?? 'standard').toString(),
+      formula: (j['formula'] ?? '1d20').toString(),
+      sides: (j['sides'] is num) ? (j['sides'] as num).toInt() : 20,
+      rolls: toInts(j['rolls']),
+      hungerRolls: toInts(j['hungerRolls']),
+      keptRolls: toInts(j['keptRolls']),
+      modifier: (j['modifier'] is num) ? (j['modifier'] as num).toInt() : 0,
+      difficulty: (j['difficulty'] is num) ? (j['difficulty'] as num).toInt() : null,
+      total: (j['total'] is num) ? (j['total'] as num).toInt() : 0,
+      outcome: (j['outcome'] ?? 'ROLAGEM').toString(),
+      omenQuote: (j['omenQuote'] ?? '').toString(),
+      entityName: j['entityName']?.toString(),
+      label: (j['label'] ?? '').toString(),
+      isCrit: j['isCrit'] == true,
+      isFumble: j['isFumble'] == true,
+      isMessyCrit: j['isMessyCrit'] == true,
+      isBestialFail: j['isBestialFail'] == true,
+    );
+  }
+}
+
+class IncomingDmCallAlert {
+  const IncomingDmCallAlert({
+    required this.threadId,
+    required this.channelId,
+    required this.callerId,
+    required this.callerName,
+    this.callerPhotoUrl,
+  });
+
+  final String threadId;
+  final String channelId;
+  final String callerId;
+  final String callerName;
+  final String? callerPhotoUrl;
 }
 
 class ChatMessage {
@@ -346,21 +497,34 @@ class ChatMessage {
     required this.authorName,
     required this.authorAvatarColor,
     required this.content,
+    this.channelId,
+    this.channelName,
     this.authorHandle = '',
     this.authorPhotoUrl,
     this.authorAvatarFrame = 'none',
     this.authorRoleName,
     this.authorRoleColor,
     this.imageUrl,
+    this.attachmentUrl,
+    this.attachmentName,
     this.replyToMessageId,
     this.replyToAuthorName,
     this.replyToPreview,
+    this.parentMessageId,
+    this.threadTitle,
+    this.threadReplyCount = 0,
+    this.pinned = false,
+    this.pinnedAt,
+    this.pollData,
+    this.rollData,
     this.reactions = const {},
     this.edited = false,
     this.createdAt,
   });
 
   final String id;
+  final String? channelId;
+  final String? channelName;
   final String authorId;
   final String authorName;
   final String authorHandle;
@@ -371,12 +535,59 @@ class ChatMessage {
   final String? authorRoleColor;
   final String content;
   final String? imageUrl;
+  final String? attachmentUrl;
+  final String? attachmentName;
   final String? replyToMessageId;
   final String? replyToAuthorName;
   final String? replyToPreview;
+  final String? parentMessageId;
+  final String? threadTitle;
+  final int threadReplyCount;
+  final bool pinned;
+  final DateTime? pinnedAt;
+  final PollData? pollData;
+  final DiceRollData? rollData;
   final Map<String, List<String>> reactions;
   final bool edited;
   final DateTime? createdAt;
+
+  ChatMessage copyWithAuthor({
+    required String authorName,
+    required String authorHandle,
+    required String authorAvatarColor,
+    required String? authorPhotoUrl,
+    required String authorAvatarFrame,
+  }) =>
+      ChatMessage(
+        id: id,
+        channelId: channelId,
+        channelName: channelName,
+        authorId: authorId,
+        authorName: authorName,
+        authorHandle: authorHandle,
+        authorAvatarColor: authorAvatarColor,
+        authorPhotoUrl: authorPhotoUrl,
+        authorAvatarFrame: authorAvatarFrame,
+        authorRoleName: authorRoleName,
+        authorRoleColor: authorRoleColor,
+        content: content,
+        imageUrl: imageUrl,
+        attachmentUrl: attachmentUrl,
+        attachmentName: attachmentName,
+        replyToMessageId: replyToMessageId,
+        replyToAuthorName: replyToAuthorName,
+        replyToPreview: replyToPreview,
+        parentMessageId: parentMessageId,
+        threadTitle: threadTitle,
+        threadReplyCount: threadReplyCount,
+        pinned: pinned,
+        pinnedAt: pinnedAt,
+        pollData: pollData,
+        rollData: rollData,
+        reactions: reactions,
+        edited: edited,
+        createdAt: createdAt,
+      );
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) {
     final rawReactions = j['reactions'];
@@ -388,21 +599,48 @@ class ChatMessage {
         }
       });
     }
+
+    PollData? parsedPoll;
+    if (j['pollData'] is Map) {
+      parsedPoll = PollData.fromJson(
+        (j['pollData'] as Map).map((k, v) => MapEntry(k.toString(), v)),
+      );
+    }
+
+    DiceRollData? parsedRoll;
+    if (j['rollData'] is Map) {
+      parsedRoll = DiceRollData.fromJson(
+        (j['rollData'] as Map).map((k, v) => MapEntry(k.toString(), v)),
+      );
+    }
+
     return ChatMessage(
       id: (j['id'] ?? '').toString(),
+      channelId: j['channelId']?.toString(),
+      channelName: j['channelName']?.toString(),
       authorId: (j['authorId'] ?? '').toString(),
-      authorName: (j['authorName'] ?? 'Usuário').toString(),
+      authorName: (j['authorName'] ?? 'Iniciado').toString(),
       authorHandle: (j['authorHandle'] ?? '').toString(),
-      authorAvatarColor: (j['authorAvatarColor'] ?? '#5865F2').toString(),
+      authorAvatarColor: (j['authorAvatarColor'] ?? '#FFC400').toString(),
       authorPhotoUrl: j['authorPhotoUrl']?.toString(),
       authorAvatarFrame: (j['authorAvatarFrame'] ?? 'none').toString(),
       authorRoleName: j['authorRoleName']?.toString(),
       authorRoleColor: j['authorRoleColor']?.toString(),
       content: (j['content'] ?? '').toString(),
       imageUrl: j['imageUrl']?.toString(),
+      attachmentUrl: j['attachmentUrl']?.toString(),
+      attachmentName: j['attachmentName']?.toString(),
       replyToMessageId: j['replyToMessageId']?.toString(),
       replyToAuthorName: j['replyToAuthorName']?.toString(),
       replyToPreview: j['replyToPreview']?.toString(),
+      parentMessageId: j['parentMessageId']?.toString(),
+      threadTitle: j['threadTitle']?.toString(),
+      threadReplyCount:
+          (j['threadReplyCount'] is num) ? (j['threadReplyCount'] as num).toInt() : 0,
+      pinned: j['pinned'] == true,
+      pinnedAt: j['pinnedAt'] != null ? DateTime.tryParse(j['pinnedAt'].toString()) : null,
+      pollData: parsedPoll,
+      rollData: parsedRoll,
       reactions: parsedReactions,
       edited: j['edited'] == true,
       createdAt: j['createdAt'] != null ? DateTime.tryParse(j['createdAt'].toString()) : null,
@@ -466,8 +704,8 @@ class VoiceParticipant {
 
   factory VoiceParticipant.fromJson(Map<String, dynamic> j) => VoiceParticipant(
         userId: (j['userId'] ?? '').toString(),
-        displayName: (j['displayName'] ?? 'Usuário').toString(),
-        avatarColor: (j['avatarColor'] ?? '#5865F2').toString(),
+        displayName: (j['displayName'] ?? 'Iniciado').toString(),
+        avatarColor: (j['avatarColor'] ?? '#FFC400').toString(),
         photoUrl: j['photoUrl']?.toString(),
         avatarFrame: (j['avatarFrame'] ?? 'none').toString(),
         roleColor: j['roleColor']?.toString(),
@@ -521,7 +759,7 @@ class FriendshipEntry {
   });
 
   final String id;
-  final String relation; // 'FRIEND' | 'INCOMING' | 'OUTGOING' | 'BLOCKED'
+  final String relation;
   final String status;
   final UserProfile user;
   final DateTime? since;
@@ -626,7 +864,7 @@ class CustomEmojiAsset {
   final String imageUrl;
   final String reactionToken;
   final bool isAnimated;
-  final String kind; // 'EMOJI' | 'GIF'
+  final String kind;
   final String creatorId;
   final String? serverId;
 
@@ -649,7 +887,6 @@ class CustomEmojiAsset {
     );
   }
 
-  /// Parses `"ce:<id>:<name>:<signed_or_raw_url>"` reaction keys into display metadata.
   static ({String id, String name, String url})? parseReactionKey(String key) {
     if (!key.startsWith('ce:')) return null;
     final rest = key.substring(3);

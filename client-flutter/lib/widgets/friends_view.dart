@@ -180,7 +180,7 @@ class _FriendsHubViewState extends State<FriendsHubView> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Você pode adicionar amigos com o @usuário deles no VoxGuild (ex.: @zambs).',
+          'Adicione aliados e membros da sua mesa usando o @iniciado deles no BadRolls (ex.: @zambs).',
           style: TextStyle(fontSize: 13, color: VoxColors.textSecondary),
         ),
         const SizedBox(height: 16),

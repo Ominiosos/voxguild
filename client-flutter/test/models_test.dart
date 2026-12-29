@@ -117,16 +117,53 @@ void main() {
     expect(u.allowDms, isFalse);
 
     final prefs = UserPreferences()
-      ..themePreset = VoxThemePreset.midnight
-      ..accentColorHex = '#23A55A'
+      ..themePreset = VoxThemePreset.ominiosos
+      ..accentColorHex = '#FFC400'
       ..autoStreamerOnShare = true
       ..streamerMode = false;
 
     VoxColors.applyPreferences(prefs);
-    expect(VoxColors.graphiteDeepest, VoxThemePreset.midnight.deepest);
+    expect(VoxColors.graphiteDeepest, VoxThemePreset.ominiosos.deepest);
+    expect(VoxColors.onAccent, VoxColors.ominiososBlack);
     expect(prefs.isStreamerActive(isScreenSharing: false), isFalse);
     expect(prefs.isStreamerActive(isScreenSharing: true), isTrue);
     expect(AvatarFrameOption.fromId('prism').colors.length, 4);
+
+    final rollMsg = ChatMessage.fromJson({
+      'id': 'm-roll',
+      'authorId': 'u1',
+      'authorName': 'Leruya',
+      'authorAvatarColor': '#FFC400',
+      'content': 'Furtividade no Elysium',
+      'pinned': true,
+      'threadReplyCount': 3,
+      'rollData': {
+        'mode': 'vtm',
+        'formula': 'Parada 6d10 (Fome 2 • Dif 2)',
+        'sides': 10,
+        'rolls': [8, 7, 3, 2],
+        'hungerRolls': [10, 6],
+        'keptRolls': [8, 7, 3, 2, 10, 6],
+        'modifier': 0,
+        'total': 4,
+        'isCrit': false,
+        'outcome': 'SUCESSO NOTURNO',
+        'omenQuote': 'Sangue frio.',
+      },
+      'pollData': {
+        'question': 'Qual mesa hoje?',
+        'multiSelect': false,
+        'options': [
+          {'id': '0', 'label': 'Vampiro V5', 'votes': ['u1', 'u2']},
+          {'id': '1', 'label': 'D&D 5e', 'votes': []},
+        ],
+      },
+    });
+    expect(rollMsg.pinned, isTrue);
+    expect(rollMsg.threadReplyCount, 3);
+    expect(rollMsg.rollData?.mode, 'vtm');
+    expect(rollMsg.rollData?.hungerRolls, [10, 6]);
+    expect(rollMsg.pollData?.totalVotes, 2);
   });
 
   test('VoiceService keeps microphone gate open during connecting & connected states without PTT toggle', () {

@@ -1,115 +1,22 @@
-# VoxGuild
+# BadRolls • Ominiosos (*Roll For Your Life*)
 
-Rede social de comunidades inspirada no Discord, construída com a arquitetura **Elixir (Phoenix)** + **Go (`pion/webrtc` SFU)** + **Flutter (Android, iOS e Windows `.exe`)** + **PostgreSQL**.
+Plataforma de comunicação em tempo real, santuários secretos e RPG de mesa criada pela **Ominiosos (`OMINIOƧ0S`)**, construída com **Elixir (Phoenix)** + **Go (`pion/webrtc/v4` SFU + Rota Direta P2P)** + **Flutter (Windows `.exe`, Android `.apk` e iOS)** + **Neon PostgreSQL**.
 
-## Arquitetura
+- **Portal de Download 24/7 (Windows PC & Android)**: https://voxguild-ominiosos.netlify.app
+- **Design System & Identidade Ominiosos**: [PRODUCT.md](./PRODUCT.md) e [DESIGN.md](./DESIGN.md)
 
-```mermaid
-flowchart LR
-  subgraph Clients["Clientes Multiplataforma (Flutter)"]
-    Android["Android APK"]
-    iOS["iOS IPA"]
-    Desktop["Windows (.exe)"]
-  end
+## Funcionalidades Completas (v1.0.0)
 
-  subgraph Elixir["backend-elixir (Elixir / Phoenix)"]
-    REST["REST API + Uploads"]
-    WS["Phoenix Channels + Presence"]
-    Auth["Auth & Voice Token Signer"]
-  end
-
-  subgraph GoSFU["voice-go (Go / pion-webrtc v4)"]
-    Sig["WS Signaling /ws/voice"]
-    SFU["Audio SFU (Mute / Deafen / PTT)"]
-  end
-
-  PG[("PostgreSQL 16")]
-
-  Clients -- "HTTP/JSON + WebSocket" --> REST
-  Clients -- "Realtime Chat / DM / Presence / Signaling" --> WS
-  Clients -- "WebRTC Audio (Opus / UDP)" --> SFU
-  Clients -- "SDP / ICE" --> Sig
-  Elixir --> PG
-  GoSFU -- "Webhook (HMAC) voice events" --> Elixir
-  Auth -. "Token assinado (HMAC-SHA256)" .-> Sig
-```
-
-## Estrutura do Monorepo
-
-- `backend-elixir/` — API REST, Phoenix Channels (chat, DMs, reações, respostas, presença online), cargos/permissões, upload de imagens e emissão de tokens de voz assinados.
-- `voice-go/` — Servidor SFU de áudio em tempo real em Go usando `pion/webrtc/v4`, com suporte a microfone, mute, deafen, Push-to-Talk (PTT) e detecção de fala ativa.
-- `client-flutter/` — Aplicativo cliente multiplataforma com tema escuro **grafite e índigo**, responsivo para **Desktop (Windows)** e **Mobile (Android/iOS)**.
-- `docker-compose.yml` — Orquestração local de PostgreSQL + Elixir Phoenix + Go Voice SFU.
-
-## Funcionalidades v1
-
-- **Autenticação & Perfil**: Cadastro, login, avatar colorido, status online (`ONLINE`, `IDLE`, `DND`, `OFFLINE`) e status personalizado.
-- **Servidores & Convites**: Criação de servidores personalizados, geração de código de convite (`inviteCode`) e entrada por código.
-- **Canais de Texto (`#`)**: Mensagens em tempo real, respostas (`reply`), reações com emoji, envio de imagens e edição/exclusão moderada.
-- **Canais de Voz ao Vivo (`🔊`)**: Salas WebRTC reais via Go SFU com microfone, mute, deafen, **Push-to-Talk (PTT)** (botão de segurar no mobile / barra de espaço no PC) e anel visual de fala ativa.
-- **Mensagens Diretas (DMs)**: Conversas privadas em tempo real com status online dos membros.
-- **Cargos & Moderação**: Cargos personalizados com cores e permissões (`canManageChannels`, `canManageRoles`, `canModerateMessages`, `canKickMembers`) e expulsão de membros.
-
-## Início Rápido
-
-### 1. Subir backend + banco + SFU com Docker
-
-```powershell
-Copy-Item .env.example .env
-docker compose up --build
-```
-
-- API Elixir: `http://localhost:4000` (health: `/api/health`)
-- Go Voice SFU: `http://localhost:7880` (health: `/health`)
-- PostgreSQL: `localhost:5432`
-
-### 2. Rodar localmente sem Docker (desenvolvimento)
-
-**PostgreSQL** (apenas banco no Docker):
-```powershell
-docker compose up -d postgres
-```
-
-**Elixir Phoenix**:
-```powershell
-cd backend-elixir
-mix deps.get
-mix ecto.setup
-mix phx.server
-```
-
-**Go Voice SFU**:
-```powershell
-cd voice-go
-go mod tidy
-go run ./cmd/sfu
-```
-
-**Flutter Client**:
-```powershell
-cd client-flutter
-flutter pub get
-# Windows Desktop
-flutter run -d windows
-# Android
-flutter run -d android
-```
-
-## Build dos Instaladores / Executáveis
-
-```powershell
-cd client-flutter
-
-# Executável Windows (.exe)
-flutter build windows --release
-# Saída: build/windows/x64/runner/Release/voxguild.exe
-
-# APK Android
-flutter build apk --release
-# Saída: build/app/outputs/flutter-apk/app-release.apk
-
-# iOS (executar em macOS com Xcode)
-flutter build ipa --release
-```
-
-> Dica: use `--dart-define=API_BASE_URL=https://seu-servidor.com --dart-define=WS_BASE_URL=wss://seu-servidor.com/socket/websocket --dart-define=VOICE_SFU_URL=wss://voz.seu-servidor.com/ws/voice` ao gerar builds de produção.
+- **Identidade Oficial Ominiosos**: Paleta oficial do Brandbook (`#010813` Black Beauty, `#FFC400` Spectra Yellow, `#FFF8E2` Sugar Swizzle, `#0B2CCE` Princess Blue, `#5612AF` Liberty Purple), fonte **Raleway**, linhas topográficas orgânicas, anéis hipnóticos e humor ácido inspirado em *Vampiro: A Máscara* e *Inside Job*.
+- **Motor Criptográfico de Dados RPG & Vampiro V5**:
+  - `/roll 1d20+5`, `/roll 4d6kh3`, vantagem (`2d20kh1`), desvantagem (`2d20kl1`), `d100`.
+  - `/vtm 6 2 3` (Paradas d10 de *Vampiro: A Máscara* com Dados de Fome, Crítico Bestial e Falha Bestial).
+  - `/omen` (Oráculo das 22 Entidades Maiores da Ominiosos).
+  - Bandeja Ritual interativa disponível no chat, nas DMs, nos tópicos e dentro das chamadas de voz.
+- **Voz, Vídeo & Tela de Ultrabaixa Latência**:
+  - Malha híbrida **P2P Direta UDP** (~15 a 25 ms Brasil a Brasil) com fallback automático via túnel binário WebSocket no Go SFU.
+  - Controle de **Volume Individual por Participante (`0%` a `200%`)**, Soundboard sincronizado na call (`Efeitos 🐭`), compartilhamento de tela em 1080p, webcam, PTT, teste diagnóstico de 5s com 3 robôs e **Chat Lateral da Call**.
+- **Paridade Completa de Comunidades & Social**:
+  - Categorias recolhíveis de canais, criação/edição/exclusão de canais e configurações completas do santuário (ícone, capa, cargos, moderação, abandonar/dissolver).
+  - **Tópicos (`Threads`)**, **Enquetes / Plebiscitos em tempo real**, **Mensagens Fixadas**, **Busca Global no Santuário**, edição de mensagens, Markdown rico (`**negrito**`, `*itálico*`, `` `código` ``, spoilers confidenciais `||segredo||` e `@menções`), anexos de arquivos (`.pdf`, `.zip`, `.mp3`, `.wav`, `.txt`, `.json`) e estúdio de Emojis/GIFs animados.
+  - **Amigos & Chamadas Diretas 1x1 em DMs**: Pedidos de amizade por `@iniciado` ou direto pelo cartão de perfil e chamadas de voz/vídeo dentro das Mensagens Diretas.

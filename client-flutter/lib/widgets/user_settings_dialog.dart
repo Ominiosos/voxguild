@@ -3176,7 +3176,7 @@ class _UserSettingsWorkspaceState extends State<_UserSettingsWorkspace>
         _DiscordSwitchRow(
           title: 'Mostrar imagens e GIFs enviados diretamente no bate-papo',
           subtitle:
-              'Todas as mídias privadas do VoxGuild usam URLs assinadas com HMAC-SHA256 temporário.',
+              'Todas as mídias privadas do BadRolls usam URLs assinadas com HMAC-SHA256 temporário.',
           value: prefs.showImagePreviews,
           onChanged: (v) => widget.controller.updateUserPreferences((p) => p.showImagePreviews = v),
         ),
@@ -3615,7 +3615,7 @@ class _UserSettingsWorkspaceState extends State<_UserSettingsWorkspace>
         const SizedBox(height: 22),
         _DiscordSwitchRow(
           title: 'Ativar Modo Streamer',
-          subtitle: 'Esconde dados pessoais imediatamente em todas as telas do VoxGuild.',
+          subtitle: 'Esconde dados pessoais imediatamente em todas as telas do BadRolls.',
           value: prefs.streamerMode,
           onChanged: (v) => widget.controller.updateUserPreferences((p) => p.streamerMode = v),
         ),

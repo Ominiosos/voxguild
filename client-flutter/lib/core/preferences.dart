@@ -2,55 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum VoxThemePreset {
-  graphite(
-    id: 'graphite',
-    label: 'Grafite Clássico',
-    subtitle: 'Visual original escuro em grafite e índigo',
-    deepest: Color(0xFF1E1F22),
-    sidebar: Color(0xFF2B2D31),
-    chat: Color(0xFF313338),
-    elevated: Color(0xFF383A40),
-    border: Color(0xFF3F4147),
+  ominiosos(
+    id: 'ominiosos',
+    label: 'Abismo Ominiosos (Oficial)',
+    subtitle: 'Pantone Black Beauty (#010813) com camadas navais ocultistas',
+    deepest: Color(0xFF010813),
+    sidebar: Color(0xFF060E1D),
+    chat: Color(0xFF0A1528),
+    elevated: Color(0xFF101E36),
+    border: Color(0xFF213458),
   ),
-  midnight(
-    id: 'midnight',
-    label: 'Ônix Meia-Noite',
-    subtitle: 'Contraste profundo ideal para telas OLED e ambientes escuros',
-    deepest: Color(0xFF0B0D10),
-    sidebar: Color(0xFF12151B),
-    chat: Color(0xFF171B22),
-    elevated: Color(0xFF1F242E),
-    border: Color(0xFF2A313E),
+  masquerade(
+    id: 'masquerade',
+    label: 'Elysium Carmesim',
+    subtitle: 'Veludo noturno inspirado em Vampiro: A Máscara',
+    deepest: Color(0xFF090407),
+    sidebar: Color(0xFF12080E),
+    chat: Color(0xFF190C14),
+    elevated: Color(0xFF24121D),
+    border: Color(0xFF3E1F31),
   ),
-  nordic(
-    id: 'nordic',
-    label: 'Ardósia Boreal',
-    subtitle: 'Tons frios azulados inspirados em estúdios nórdicos',
-    deepest: Color(0xFF161B24),
-    sidebar: Color(0xFF1E2532),
-    chat: Color(0xFF242D3C),
-    elevated: Color(0xFF2D384A),
-    border: Color(0xFF3A475E),
+  cognito(
+    id: 'cognito',
+    label: 'Subsolo 4 (Departamento)',
+    subtitle: 'Burocracia conspiratória fria de laboratório secreto',
+    deepest: Color(0xFF060B10),
+    sidebar: Color(0xFF0C141D),
+    chat: Color(0xFF111C28),
+    elevated: Color(0xFF182738),
+    border: Color(0xFF273D56),
   ),
   obsidian(
     id: 'obsidian',
-    label: 'Obsidiana Noturna',
-    subtitle: 'Grafite quente com atmosfera aconchegante',
-    deepest: Color(0xFF191518),
-    sidebar: Color(0xFF231D22),
-    chat: Color(0xFF2B242A),
-    elevated: Color(0xFF352C34),
-    border: Color(0xFF463A44),
+    label: 'Obsidiana Ritual',
+    subtitle: 'Pedra vulcânica quente para sessões longas de RPG',
+    deepest: Color(0xFF0D0B0A),
+    sidebar: Color(0xFF161311),
+    chat: Color(0xFF1E1A17),
+    elevated: Color(0xFF28231E),
+    border: Color(0xFF3D342C),
   ),
-  forest(
-    id: 'forest',
-    label: 'Floresta Profunda',
-    subtitle: 'Escuro orgânico com nuances de pinho e musgo',
-    deepest: Color(0xFF121916),
-    sidebar: Color(0xFF19231F),
-    chat: Color(0xFF1F2C27),
-    elevated: Color(0xFF283831),
-    border: Color(0xFF354940),
+  graphite(
+    id: 'graphite',
+    label: 'Cinza Espresso (#333333)',
+    subtitle: 'Neutro técnico baseado no cinza de apoio do Brandbook',
+    deepest: Color(0xFF141518),
+    sidebar: Color(0xFF1E2024),
+    chat: Color(0xFF25282D),
+    elevated: Color(0xFF30333A),
+    border: Color(0xFF3F434D),
   );
 
   const VoxThemePreset({
@@ -77,13 +77,13 @@ enum VoxThemePreset {
     for (final p in values) {
       if (p.id == raw) return p;
     }
-    return VoxThemePreset.graphite;
+    return VoxThemePreset.ominiosos;
   }
 }
 
 enum ChatDensity {
-  cozy('cozy', 'Confortável', 'Exibe avatares, molduras e cargos completos'),
-  compact('compact', 'Compacto', 'Mensagens enxutas em linha para leitura rápida');
+  cozy('cozy', 'Confortável', 'Exibe avatares, molduras rituais e cargos completos'),
+  compact('compact', 'Compacto', 'Registros enxutos estilo dossiê confidencial');
 
   const ChatDensity(this.id, this.label, this.subtitle);
   final String id;
@@ -106,36 +106,36 @@ class AvatarFrameOption {
   final List<Color> colors;
 
   static const List<AvatarFrameOption> all = [
-    AvatarFrameOption(id: 'none', label: 'Nenhuma', colors: []),
-    AvatarFrameOption(
-      id: 'neon',
-      label: 'Índigo Neon',
-      colors: [Color(0xFF5865F2), Color(0xFF00D4FF)],
-    ),
+    AvatarFrameOption(id: 'none', label: 'Sem Selo', colors: []),
     AvatarFrameOption(
       id: 'gold',
-      label: 'Coroa Dourada',
-      colors: [Color(0xFFF0B232), Color(0xFFFFE082), Color(0xFFD97706)],
-    ),
-    AvatarFrameOption(
-      id: 'emerald',
-      label: 'Pulso Esmeralda',
-      colors: [Color(0xFF23A55A), Color(0xFF6EE7B7)],
+      label: 'Olho Dourado (BadRolls)',
+      colors: [Color(0xFFFFC400), Color(0xFFFFF8E2), Color(0xFFB78103)],
     ),
     AvatarFrameOption(
       id: 'crimson',
-      label: 'Chama Rubi',
-      colors: [Color(0xFFF23F43), Color(0xFFFF8A4C)],
+      label: 'Pacto de Sangue',
+      colors: [Color(0xFFE5394B), Color(0xFF7F1D1D)],
+    ),
+    AvatarFrameOption(
+      id: 'neon',
+      label: 'Arcano Ominiosos',
+      colors: [Color(0xFF0B2CCE), Color(0xFF5612AF)],
+    ),
+    AvatarFrameOption(
+      id: 'emerald',
+      label: 'Alquimia Esmeralda',
+      colors: [Color(0xFF1FD18A), Color(0xFF065F46)],
     ),
     AvatarFrameOption(
       id: 'cyber',
-      label: 'Cyberpunk',
-      colors: [Color(0xFFEB459E), Color(0xFF00B0F4)],
+      label: 'Entidade Maior',
+      colors: [Color(0xFF5612AF), Color(0xFFFFC400)],
     ),
     AvatarFrameOption(
       id: 'prism',
-      label: 'Aurora Prisma',
-      colors: [Color(0xFF5865F2), Color(0xFFEB459E), Color(0xFFF0B232), Color(0xFF23A55A)],
+      label: 'Eclipse das 22 Entidades',
+      colors: [Color(0xFFFFC400), Color(0xFF5612AF), Color(0xFF0B2CCE), Color(0xFFE5394B)],
     ),
   ];
 
@@ -161,7 +161,13 @@ class ProfileFlagOption {
   final String? emblem;
 
   static const List<ProfileFlagOption> all = [
-    ProfileFlagOption(id: '', label: 'Sem Bandeira', stripes: []),
+    ProfileFlagOption(id: '', label: 'Sem Estandarte', stripes: []),
+    ProfileFlagOption(
+      id: 'royal',
+      label: 'Culto Ominiosos',
+      stripes: [Color(0xFF010813), Color(0xFFFFC400), Color(0xFF010813)],
+      emblem: '👁',
+    ),
     ProfileFlagOption(
       id: 'br',
       label: 'Brasil',
@@ -218,15 +224,9 @@ class ProfileFlagOption {
     ),
     ProfileFlagOption(
       id: 'cyber',
-      label: 'Guilda Cyber',
-      stripes: [Color(0xFF5865F2), Color(0xFF00D4FF), Color(0xFFEB459E)],
-      emblem: '⚡',
-    ),
-    ProfileFlagOption(
-      id: 'royal',
-      label: 'Ordem Dourada',
-      stripes: [Color(0xFF1E1B18), Color(0xFFF0B232), Color(0xFF1E1B18)],
-      emblem: '👑',
+      label: 'Círculo Arcano',
+      stripes: [Color(0xFF5612AF), Color(0xFF0B2CCE), Color(0xFFFFC400)],
+      emblem: '✦',
     ),
   ];
 
@@ -250,13 +250,13 @@ class BannerStyleOption {
   final bool animated;
 
   static const List<BannerStyleOption> all = [
-    BannerStyleOption(id: 'solid', label: 'Degradê Clássico', animated: false),
-    BannerStyleOption(id: 'flag_backdrop', label: 'Bandeira Ondulante (Animado)', animated: true),
-    BannerStyleOption(id: 'aurora', label: 'Aurora Boreal (Animado)', animated: true),
-    BannerStyleOption(id: 'synthwave', label: 'Grade Synthwave (Animado)', animated: true),
-    BannerStyleOption(id: 'cybergrid', label: 'Órbita Neon (Animado)', animated: true),
-    BannerStyleOption(id: 'ember', label: 'Chamas Carmesins (Animado)', animated: true),
-    BannerStyleOption(id: 'ocean', label: 'Oceano Profundo (Animado)', animated: true),
+    BannerStyleOption(id: 'solid', label: 'Topografia Ominiosos', animated: false),
+    BannerStyleOption(id: 'flag_backdrop', label: 'Estandarte Ondulante (Animado)', animated: true),
+    BannerStyleOption(id: 'ember', label: 'Brasas do Ritual (Animado)', animated: true),
+    BannerStyleOption(id: 'cybergrid', label: 'Anéis Hipnóticos (Animado)', animated: true),
+    BannerStyleOption(id: 'aurora', label: 'Névoa Astral (Animado)', animated: true),
+    BannerStyleOption(id: 'synthwave', label: 'Horizonte Subterrâneo (Animado)', animated: true),
+    BannerStyleOption(id: 'ocean', label: 'Abismo Marinho (Animado)', animated: true),
   ];
 
   static BannerStyleOption fromId(String? id) {
@@ -268,8 +268,8 @@ class BannerStyleOption {
 }
 
 class UserPreferences {
-  VoxThemePreset themePreset = VoxThemePreset.graphite;
-  String accentColorHex = '#5865F2';
+  VoxThemePreset themePreset = VoxThemePreset.ominiosos;
+  String accentColorHex = '#FFC400';
   ChatDensity chatDensity = ChatDensity.cozy;
   double chatFontScale = 1.0;
   bool use24HourTime = true;
@@ -291,14 +291,14 @@ class UserPreferences {
   bool autoStreamerOnShare = true;
 
   static const List<({String hex, String name})> accentOptions = [
-    (hex: '#5865F2', name: 'Índigo'),
-    (hex: '#23A55A', name: 'Esmeralda'),
-    (hex: '#00B0F4', name: 'Ciano'),
-    (hex: '#EB459E', name: 'Magenta'),
-    (hex: '#F0B232', name: 'Âmbar'),
-    (hex: '#9B59B6', name: 'Ametista'),
-    (hex: '#FF6B4A', name: 'Coral'),
-    (hex: '#14B8A6', name: 'Turquesa'),
+    (hex: '#FFC400', name: 'Ouro Ominiosos (Spectra)'),
+    (hex: '#5612AF', name: 'Roxo Entidade (Liberty)'),
+    (hex: '#0B2CCE', name: 'Azul Arcano (Princess)'),
+    (hex: '#E5394B', name: 'Sangue da Máscara'),
+    (hex: '#1FD18A', name: 'Alquimia Verde'),
+    (hex: '#FFF8E2', name: 'Pergaminho Claro'),
+    (hex: '#FF6B4A', name: 'Brasa Ritual'),
+    (hex: '#14B8A6', name: 'Abismo Turquesa'),
   ];
 
   bool isStreamerActive({required bool isScreenSharing}) =>
@@ -307,8 +307,17 @@ class UserPreferences {
   Future<void> load() async {
     try {
       final sp = await SharedPreferences.getInstance();
-      themePreset = VoxThemePreset.fromId(sp.getString('vox_pref_theme'));
-      accentColorHex = sp.getString('vox_pref_accent') ?? '#5865F2';
+      final migratedToBadRolls = sp.getBool('badrolls_brand_v1_migrated') ?? false;
+      if (!migratedToBadRolls) {
+        themePreset = VoxThemePreset.ominiosos;
+        accentColorHex = '#FFC400';
+        await sp.setString('vox_pref_theme', themePreset.id);
+        await sp.setString('vox_pref_accent', accentColorHex);
+        await sp.setBool('badrolls_brand_v1_migrated', true);
+      } else {
+        themePreset = VoxThemePreset.fromId(sp.getString('vox_pref_theme'));
+        accentColorHex = sp.getString('vox_pref_accent') ?? '#FFC400';
+      }
       chatDensity = ChatDensity.fromId(sp.getString('vox_pref_density'));
       chatFontScale = (sp.getDouble('vox_pref_font_scale') ?? 1.0).clamp(0.85, 1.25);
       use24HourTime = sp.getBool('vox_pref_24h') ?? true;
@@ -334,6 +343,7 @@ class UserPreferences {
   Future<void> save() async {
     try {
       final sp = await SharedPreferences.getInstance();
+      await sp.setBool('badrolls_brand_v1_migrated', true);
       await sp.setString('vox_pref_theme', themePreset.id);
       await sp.setString('vox_pref_accent', accentColorHex);
       await sp.setString('vox_pref_density', chatDensity.id);

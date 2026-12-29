@@ -49,12 +49,12 @@ defmodule VoxGuildWeb.ReleaseController do
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Baixar VoxGuild — Windows Desktop</title>
+      <title>BadRolls • Ominiosos — Roll For Your Life</title>
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-          background: #1E1F22;
-          color: #F2F3F5;
+          background: #010813;
+          color: #FFF8E2;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           min-height: 100vh;
           display: flex;
@@ -63,70 +63,71 @@ defmodule VoxGuildWeb.ReleaseController do
           padding: 24px;
         }
         .card {
-          background: #2B2D31;
-          border: 1px solid #3F4147;
-          border-radius: 18px;
+          background: #0A1528;
+          border: 1px solid #213458;
+          border-radius: 16px;
           max-width: 540px;
           width: 100%;
           padding: 36px;
-          box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+          box-shadow: 0 24px 64px rgba(0,0,0,0.65);
         }
         .badge {
           display: inline-block;
-          background: rgba(88,101,242,0.18);
-          color: #8EA1E1;
-          border: 1px solid rgba(88,101,242,0.45);
+          background: rgba(255,196,0,0.14);
+          color: #FFC400;
+          border: 1px solid rgba(255,196,0,0.45);
           border-radius: 99px;
           font-size: 12px;
           font-weight: 700;
           padding: 4px 12px;
           margin-bottom: 16px;
         }
-        h1 { font-size: 30px; margin-bottom: 8px; letter-spacing: -0.5px; }
-        p.sub { color: #B5BAC1; font-size: 15px; line-height: 1.5; margin-bottom: 22px; }
+        h1 { font-size: 30px; margin-bottom: 8px; letter-spacing: -0.5px; color: #FFF8E2; }
+        p.sub { color: #B8C3D9; font-size: 15px; line-height: 1.5; margin-bottom: 22px; }
         .notes {
-          background: #1E1F22;
-          border: 1px solid #3F4147;
+          background: #060E1D;
+          border: 1px solid #213458;
           border-radius: 10px;
           padding: 14px;
           font-size: 13px;
-          color: #B5BAC1;
+          color: #B8C3D9;
           margin-bottom: 22px;
           line-height: 1.5;
         }
         .server-box {
-          background: #1E1F22;
+          background: #060E1D;
+          border: 1px solid #213458;
           border-radius: 8px;
           padding: 10px 12px;
           font-family: monospace;
           font-size: 12px;
-          color: #23A55A;
+          color: #FFC400;
           margin-bottom: 22px;
           word-break: break-all;
         }
         a.btn {
           display: block;
           text-align: center;
-          background: #5865F2;
-          color: #fff;
+          background: #FFC400;
+          color: #010813;
           text-decoration: none;
-          font-weight: 700;
+          font-weight: 800;
           font-size: 15px;
           padding: 14px 20px;
           border-radius: 10px;
           transition: background 0.15s;
         }
-        a.btn:hover { background: #4752C4; }
-        a.btn.disabled { background: #383A40; color: #80848E; pointer-events: none; }
-        .meta { text-align: center; color: #949BA4; font-size: 12px; margin-top: 14px; }
+        a.btn:hover { background: #E5B000; }
+        a.btn.disabled { background: #172947; color: #6E7F9E; pointer-events: none; }
+        .meta { text-align: center; color: #6E7F9E; font-size: 12px; margin-top: 14px; }
       </style>
     </head>
     <body>
       <div class="card">
-        <span class="badge">VoxGuild Desktop • v#{escape_html(version)}</span>
-        <h1>Baixar VoxGuild para PC</h1>
+        <span class="badge">OMINIOƧ0S • BadRolls v#{escape_html(version)}</span>
+        <h1>BadRolls: Roll For Your Life</h1>
         <p class="sub">
-          Comunidades, chat em tempo real (Elixir) e voz WebRTC ao vivo (Go SFU) com atualizações automáticas integradas no aplicativo.
+          Santuários secretos, voz WebRTC P2P/SFU ao vivo, chat em tempo real e motor nativo de dados de RPG. Portal principal: <a href="https://voxguild-ominiosos.netlify.app" style="color:#FFC400;">voxguild-ominiosos.netlify.app</a>
         </p>
         <div class="notes">
           <strong>Novidades da versão v#{escape_html(version)}:</strong><br/>

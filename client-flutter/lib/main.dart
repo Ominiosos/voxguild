@@ -37,14 +37,33 @@ class _VoxGuildAppState extends State<VoxGuildApp> {
       listenable: _controller,
       builder: (context, _) {
         return MaterialApp(
-          title: 'VoxGuild',
+          title: 'BadRolls • Ominiosos',
           debugShowCheckedModeBanner: false,
           theme: buildVoxTheme(_controller.userPrefs),
           home: _controller.initializing
               ? Scaffold(
                   backgroundColor: VoxColors.graphiteDeepest,
                   body: Center(
-                    child: CircularProgressIndicator(color: VoxColors.blurple),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset(
+                          'assets/images/badrolls_logo.png',
+                          width: 112,
+                          height: 112,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: VoxColors.blurple,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : _controller.currentUser == null

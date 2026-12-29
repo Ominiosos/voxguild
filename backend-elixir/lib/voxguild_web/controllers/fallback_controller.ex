@@ -62,6 +62,30 @@ defmodule VoxGuildWeb.FallbackController do
     |> json(%{error: "Não foi possível enviar o pedido de amizade para este usuário."})
   end
 
+  def call(conn, {:error, :owner_cannot_leave}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: "O Grão-Mestre fundador não pode abandonar o próprio santuário; dissolva-o nas configurações se desejar."})
+  end
+
+  def call(conn, {:error, :cannot_delete_last_channel}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: "O santuário precisa manter pelo menos uma câmara ativa."})
+  end
+
+  def call(conn, {:error, :empty_message}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: "A mensagem não pode ficar vazia."})
+  end
+
+  def call(conn, {:error, {:bad_roll, reason}}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{error: reason})
+  end
+
   def call(conn, {:error, reason}) when is_atom(reason) do
     conn |> put_status(:bad_request) |> json(%{error: Atom.to_string(reason)})
   end

@@ -15,14 +15,27 @@ defmodule VoxGuildWeb.ServerController do
     end
   end
 
-  def join(conn, %{"inviteCode" => code}) do
-    do_join(conn, code)
+  def update(conn, %{"server_id" => server_id} = params) do
+    with {:ok, server_json} <-
+           Communities.update_server(conn.assigns.current_user, server_id, params) do
+      json(conn, %{server: server_json})
+    end
   end
 
-  def join(conn, %{"invite_code" => code}) do
-    do_join(conn, code)
+  def leave(conn, %{"server_id" => server_id}) do
+    with :ok <- Communities.leave_server(conn.assigns.current_user, server_id) do
+      json(conn, %{ok: true})
+    end
   end
 
+  def delete(conn, %{"server_id" => server_id}) do
+    with :ok <- Communities.delete_server(conn.assigns.current_user, server_id) do
+      json(conn, %{ok: true})
+    end
+  end
+
+  def join(conn, %{"inviteCode" => code}), do: do_join(conn, code)
+  def join(conn, %{"invite_code" => code}), do: do_join(conn, code)
   def join(conn, _), do: conn |> put_status(:bad_request) |> json(%{error: "inviteCode required"})
 
   defp do_join(conn, code) do

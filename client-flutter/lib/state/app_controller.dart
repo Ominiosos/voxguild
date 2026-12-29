@@ -282,8 +282,50 @@ class AppController extends ChangeNotifier {
 
   List<ChatMessage> messages = [];
   ChatMessage? replyingTo;
+  ChatMessage? editingMessage;
   String? typingLabel;
   Timer? _typingClearTimer;
+
+  // Collapsible Channel Categories
+  final Set<String> collapsedCategories = <String>{};
+
+  // Thread Drawer State ("Tópicos")
+  ChatMessage? activeThreadParent;
+  List<ChatMessage> activeThreadMessages = [];
+  bool loadingThread = false;
+
+  // Incoming 1-on-1 DM Voice/Video Call Banner
+  IncomingDmCallAlert? incomingDmCall;
+  Timer? _incomingCallTimer;
+
+  Map<String, List<Channel>> get channelsByCategory {
+    final grouped = <String, List<Channel>>{};
+    for (final ch in channels) {
+      final cat = ch.effectiveCategory;
+      grouped.putIfAbsent(cat, () => <Channel>[]).add(ch);
+    }
+    return grouped;
+  }
+
+  bool isCategoryCollapsed(String category) =>
+      collapsedCategories.contains(category.toUpperCase());
+
+  void toggleCategoryCollapsed(String category) {
+    final key = category.toUpperCase();
+    if (collapsedCategories.contains(key)) {
+      collapsedCategories.remove(key);
+    } else {
+      collapsedCategories.add(key);
+    }
+    notifyListeners();
+  }
+
+  double peerVolume(String userId) => _voice.peerVolumeFor(userId);
+
+  Future<void> setPeerVolume(String userId, double multiplier) async {
+    await _voice.setPeerVolume(userId, multiplier);
+    notifyListeners();
+  }
 
   // Live voice state
   Channel? activeVoiceChannel;
@@ -858,6 +900,9 @@ class AppController extends ChangeNotifier {
     selectedChannel = channel;
     selectedDm = null;
     replyingTo = null;
+    editingMessage = null;
+    activeThreadParent = null;
+    activeThreadMessages = [];
     notifyListeners();
 
     try {
@@ -872,7 +917,9 @@ class AppController extends ChangeNotifier {
 
   void openVoiceStage() {
     if (activeVoiceChannel == null) return;
-    activeSection = ActiveSection.server;
+    if (activeVoiceChannel!.serverId != 'dm') {
+      activeSection = ActiveSection.server;
+    }
     viewingVoiceStage = true;
     notifyListeners();
   }
@@ -915,6 +962,9 @@ class AppController extends ChangeNotifier {
     viewingFriendsHub = false;
     selectedDm = thread;
     replyingTo = null;
+    editingMessage = null;
+    activeThreadParent = null;
+    activeThreadMessages = [];
     notifyListeners();
 
     try {
@@ -940,19 +990,106 @@ class AppController extends ChangeNotifier {
   Future<void> createServer({
     required String name,
     String? description,
-    String accentColor = '#5865F2',
+    String accentColor = '#FFC400',
+    String? iconUrl,
+    String? bannerUrl,
   }) async {
     try {
       final details = await api.createServer(
         name: name,
         description: description,
         accentColor: accentColor,
+        iconUrl: iconUrl,
+        bannerUrl: bannerUrl,
       );
       final srv = VoxServer.fromJson(details['server'] as Map<String, dynamic>);
       servers = [...servers, srv];
       await selectServer(srv);
     } catch (e) {
-      reportError('Falha ao criar servidor', e);
+      reportError('Falha ao fundar santuário', e);
+      rethrow;
+    }
+  }
+
+  Future<void> updateCurrentServer({
+    String? name,
+    String? description,
+    String? iconInitials,
+    String? accentColor,
+    String? iconUrl,
+    String? bannerUrl,
+  }) async {
+    final srv = selectedServer;
+    if (srv == null) return;
+    try {
+      final updated = await api.updateServer(
+        serverId: srv.id,
+        name: name,
+        description: description,
+        iconInitials: iconInitials,
+        accentColor: accentColor,
+        iconUrl: iconUrl,
+        bannerUrl: bannerUrl,
+      );
+      selectedServer = updated;
+      servers = servers.map((s) => s.id == updated.id ? updated : s).toList();
+      notifyListeners();
+    } catch (e) {
+      reportError('Falha ao atualizar configurações do santuário', e);
+      rethrow;
+    }
+  }
+
+  Future<void> leaveCurrentServer() async {
+    final srv = selectedServer;
+    if (srv == null) return;
+    try {
+      if (activeVoiceChannel?.serverId == srv.id) {
+        await leaveVoice(playSound: false);
+      }
+      await api.leaveServer(srv.id);
+      _realtime.leaveTopic('server:${srv.id}');
+      servers = servers.where((s) => s.id != srv.id).toList();
+      if (servers.isNotEmpty) {
+        await selectServer(servers.first);
+      } else {
+        selectedServer = null;
+        channels = [];
+        members = [];
+        roles = [];
+        selectedChannel = null;
+        messages = [];
+        notifyListeners();
+      }
+    } catch (e) {
+      reportError('Não foi possível deixar o santuário', e);
+      rethrow;
+    }
+  }
+
+  Future<void> deleteCurrentServer() async {
+    final srv = selectedServer;
+    if (srv == null) return;
+    try {
+      if (activeVoiceChannel?.serverId == srv.id) {
+        await leaveVoice(playSound: false);
+      }
+      await api.deleteServer(srv.id);
+      _realtime.leaveTopic('server:${srv.id}');
+      servers = servers.where((s) => s.id != srv.id).toList();
+      if (servers.isNotEmpty) {
+        await selectServer(servers.first);
+      } else {
+        selectedServer = null;
+        channels = [];
+        members = [];
+        roles = [];
+        selectedChannel = null;
+        messages = [];
+        notifyListeners();
+      }
+    } catch (e) {
+      reportError('Não foi possível dissolver o santuário', e);
       rethrow;
     }
   }
@@ -975,11 +1112,20 @@ class AppController extends ChangeNotifier {
     required String name,
     required ChannelType type,
     String? topic,
+    String? category,
+    int slowmodeSeconds = 0,
   }) async {
     final srv = selectedServer;
     if (srv == null) return;
     try {
-      final ch = await api.createChannel(serverId: srv.id, name: name, type: type, topic: topic);
+      final ch = await api.createChannel(
+        serverId: srv.id,
+        name: name,
+        type: type,
+        topic: topic,
+        category: category,
+        slowmodeSeconds: slowmodeSeconds,
+      );
       if (!channels.any((c) => c.id == ch.id)) {
         channels = [...channels, ch];
       }
@@ -989,7 +1135,55 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      reportError('Não foi possível criar o canal', e);
+      reportError('Não foi possível criar a câmara', e);
+      rethrow;
+    }
+  }
+
+  Future<void> updateChannelDetails({
+    required String channelId,
+    String? name,
+    String? topic,
+    String? category,
+    int? slowmodeSeconds,
+  }) async {
+    try {
+      final updated = await api.updateChannel(
+        channelId: channelId,
+        name: name,
+        topic: topic,
+        category: category,
+        slowmodeSeconds: slowmodeSeconds,
+      );
+      channels = channels.map((c) => c.id == updated.id ? updated : c).toList();
+      if (selectedChannel?.id == updated.id) selectedChannel = updated;
+      if (activeVoiceChannel?.id == updated.id) activeVoiceChannel = updated;
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível editar a câmara', e);
+      rethrow;
+    }
+  }
+
+  Future<void> deleteChannelById(String channelId) async {
+    try {
+      if (activeVoiceChannel?.id == channelId) {
+        await leaveVoice(playSound: false);
+      }
+      await api.deleteChannel(channelId);
+      channels = channels.where((c) => c.id != channelId).toList();
+      if (selectedChannel?.id == channelId) {
+        final nextText = textChannels.isNotEmpty ? textChannels.first : null;
+        if (nextText != null) {
+          await selectChannel(nextText);
+        } else {
+          selectedChannel = null;
+          messages = [];
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível excluir a câmara', e);
       rethrow;
     }
   }
@@ -1047,17 +1241,55 @@ class AppController extends ChangeNotifier {
 
   void setReplyTarget(ChatMessage? msg) {
     replyingTo = msg;
+    if (msg != null) editingMessage = null;
     notifyListeners();
   }
 
-  Future<void> sendMessage(String text, {Uint8List? imageBytes, String? imageName}) async {
+  void setEditingTarget(ChatMessage? msg) {
+    editingMessage = msg;
+    if (msg != null) replyingTo = null;
+    notifyListeners();
+  }
+
+  Future<void> sendMessage(
+    String text, {
+    Uint8List? imageBytes,
+    String? imageName,
+    Map<String, dynamic>? poll,
+    String? rollFormula,
+  }) async {
     try {
-      String? uploadedUrl;
+      String? uploadedImageUrl;
+      String? uploadedAttachmentUrl;
+      String? uploadedAttachmentName;
       if (imageBytes != null && imageName != null) {
-        uploadedUrl = await api.uploadImageBytes(imageBytes, imageName);
+        final up = await api.uploadMediaFile(imageBytes, imageName);
+        if (up.kind == 'file') {
+          uploadedAttachmentUrl = up.url;
+          uploadedAttachmentName = up.originalName;
+        } else {
+          uploadedImageUrl = up.url;
+        }
       }
       final trimmed = text.trim();
-      if (trimmed.isEmpty && uploadedUrl == null) return;
+      if (trimmed.isEmpty &&
+          uploadedImageUrl == null &&
+          uploadedAttachmentUrl == null &&
+          poll == null &&
+          (rollFormula == null || rollFormula.trim().isEmpty)) {
+        return;
+      }
+
+      if (editingMessage != null &&
+          uploadedImageUrl == null &&
+          uploadedAttachmentUrl == null &&
+          poll == null &&
+          rollFormula == null) {
+        final target = editingMessage!;
+        editingMessage = null;
+        await editMessageContent(target.id, trimmed);
+        return;
+      }
 
       final replyId = replyingTo?.id;
       replyingTo = null;
@@ -1066,16 +1298,24 @@ class AppController extends ChangeNotifier {
         final msg = await api.sendDmMessage(
           threadId: selectedDm!.id,
           content: trimmed,
-          imageUrl: uploadedUrl,
+          imageUrl: uploadedImageUrl,
+          attachmentUrl: uploadedAttachmentUrl,
+          attachmentName: uploadedAttachmentName,
           replyToMessageId: replyId,
+          poll: poll,
+          rollFormula: rollFormula,
         );
         _upsertMessage(msg);
       } else if (selectedChannel != null) {
         final msg = await api.sendMessage(
           channelId: selectedChannel!.id,
           content: trimmed,
-          imageUrl: uploadedUrl,
+          imageUrl: uploadedImageUrl,
+          attachmentUrl: uploadedAttachmentUrl,
+          attachmentName: uploadedAttachmentName,
           replyToMessageId: replyId,
+          poll: poll,
+          rollFormula: rollFormula,
         );
         _upsertMessage(msg);
       }
@@ -1083,6 +1323,164 @@ class AppController extends ChangeNotifier {
     } catch (e) {
       reportError('Falha ao enviar mensagem', e);
       rethrow;
+    }
+  }
+
+  Future<void> editMessageContent(
+    String messageId,
+    String newContent, {
+    bool inVoiceChat = false,
+  }) async {
+    final trimmed = newContent.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      if (inVoiceChat && activeVoiceChannel != null) {
+        final ch = activeVoiceChannel!;
+        final updated = ch.serverId == 'dm'
+            ? await api.editDmMessage(ch.id.replaceFirst('dm-', ''), messageId, trimmed)
+            : await api.editMessage(ch.id, messageId, trimmed);
+        _upsertVoiceChatMessage(updated);
+      } else if (activeSection == ActiveSection.dms && selectedDm != null) {
+        final updated = await api.editDmMessage(selectedDm!.id, messageId, trimmed);
+        _upsertMessage(updated);
+      } else if (selectedChannel != null) {
+        final updated = await api.editMessage(selectedChannel!.id, messageId, trimmed);
+        _upsertMessage(updated);
+      }
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível editar a mensagem', e);
+    }
+  }
+
+  Future<void> togglePinMessage(String messageId, {bool inVoiceChat = false}) async {
+    try {
+      if (inVoiceChat && activeVoiceChannel != null) {
+        final ch = activeVoiceChannel!;
+        final updated = ch.serverId == 'dm'
+            ? await api.toggleDmPinMessage(ch.id.replaceFirst('dm-', ''), messageId)
+            : await api.togglePinMessage(ch.id, messageId);
+        _upsertVoiceChatMessage(updated);
+      } else if (activeSection == ActiveSection.dms && selectedDm != null) {
+        final updated = await api.toggleDmPinMessage(selectedDm!.id, messageId);
+        _upsertMessage(updated);
+      } else if (selectedChannel != null) {
+        final updated = await api.togglePinMessage(selectedChannel!.id, messageId);
+        _upsertMessage(updated);
+      }
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível fixar a mensagem', e);
+    }
+  }
+
+  Future<List<ChatMessage>> fetchCurrentPinnedMessages({bool forVoiceSideChat = false}) async {
+    if (forVoiceSideChat && activeVoiceChannel != null) {
+      final ch = activeVoiceChannel!;
+      return ch.serverId == 'dm'
+          ? api.listDmPinnedMessages(ch.id.replaceFirst('dm-', ''))
+          : api.listPinnedMessages(ch.id);
+    }
+    if (activeSection == ActiveSection.dms && selectedDm != null) {
+      return api.listDmPinnedMessages(selectedDm!.id);
+    }
+    if (selectedChannel != null) {
+      return api.listPinnedMessages(selectedChannel!.id);
+    }
+    return const [];
+  }
+
+  Future<void> voteOnPoll(
+    String messageId,
+    String optionId, {
+    bool inVoiceChat = false,
+  }) async {
+    try {
+      if (inVoiceChat && activeVoiceChannel != null) {
+        final ch = activeVoiceChannel!;
+        final updated = ch.serverId == 'dm'
+            ? await api.voteDmPoll(ch.id.replaceFirst('dm-', ''), messageId, optionId)
+            : await api.votePoll(ch.id, messageId, optionId);
+        _upsertVoiceChatMessage(updated);
+      } else if (activeSection == ActiveSection.dms && selectedDm != null) {
+        final updated = await api.voteDmPoll(selectedDm!.id, messageId, optionId);
+        _upsertMessage(updated);
+      } else if (selectedChannel != null) {
+        final updated = await api.votePoll(selectedChannel!.id, messageId, optionId);
+        _upsertMessage(updated);
+      }
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível registrar seu voto', e);
+    }
+  }
+
+  Future<void> openThread(ChatMessage parentMsg) async {
+    final chId = parentMsg.channelId ?? selectedChannel?.id;
+    if (chId == null) return;
+    activeThreadParent = parentMsg;
+    activeThreadMessages = [];
+    loadingThread = true;
+    notifyListeners();
+    try {
+      final res = await api.listThreadMessages(chId, parentMsg.id);
+      activeThreadParent = res.parent;
+      activeThreadMessages = res.messages;
+      _upsertMessage(res.parent);
+    } catch (e) {
+      reportError('Não foi possível abrir o tópico', e);
+    } finally {
+      loadingThread = false;
+      notifyListeners();
+    }
+  }
+
+  void closeThread() {
+    activeThreadParent = null;
+    activeThreadMessages = [];
+    loadingThread = false;
+    notifyListeners();
+  }
+
+  Future<void> sendThreadReply(
+    String content, {
+    String? threadTitle,
+    String? rollFormula,
+  }) async {
+    final parent = activeThreadParent;
+    final chId = parent?.channelId ?? selectedChannel?.id;
+    if (parent == null || chId == null) return;
+    try {
+      final msg = await api.sendMessage(
+        channelId: chId,
+        content: content.trim(),
+        parentMessageId: parent.id,
+        threadTitle: threadTitle,
+        rollFormula: rollFormula,
+      );
+      if (!activeThreadMessages.any((m) => m.id == msg.id)) {
+        activeThreadMessages = [...activeThreadMessages, msg];
+      }
+      notifyListeners();
+    } catch (e) {
+      reportError('Falha ao responder no tópico', e);
+      rethrow;
+    }
+  }
+
+  Future<List<ChatMessage>> searchCurrentServerMessages(String query) async {
+    final srv = selectedServer;
+    if (srv == null || query.trim().length < 2) return const [];
+    return api.searchServerMessages(srv.id, query.trim());
+  }
+
+  Future<void> jumpToChannelById(String? channelId) async {
+    if (channelId == null || channelId.isEmpty) return;
+    for (final ch in channels) {
+      if (ch.id == channelId) {
+        await selectChannel(ch);
+        return;
+      }
     }
   }
 
@@ -1102,10 +1500,15 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deleteMessage(String messageId) async {
-    if (selectedChannel == null) return;
     try {
-      await api.deleteMessage(selectedChannel!.id, messageId);
-      messages = messages.where((m) => m.id != messageId).toList();
+      if (activeSection == ActiveSection.dms && selectedDm != null) {
+        await api.deleteDmMessage(selectedDm!.id, messageId);
+        messages = messages.where((m) => m.id != messageId).toList();
+      } else if (selectedChannel != null) {
+        await api.deleteMessage(selectedChannel!.id, messageId);
+        messages = messages.where((m) => m.id != messageId).toList();
+        activeThreadMessages = activeThreadMessages.where((m) => m.id != messageId).toList();
+      }
       notifyListeners();
     } catch (e) {
       reportError('Não foi possível excluir a mensagem', e);
@@ -1213,24 +1616,12 @@ class AppController extends ChangeNotifier {
       );
       messages = messages.map((msg) {
         if (msg.authorId == updated.userId) {
-          return ChatMessage(
-            id: msg.id,
-            authorId: msg.authorId,
+          return msg.copyWithAuthor(
             authorName: updated.displayName,
             authorHandle: updated.handle,
             authorAvatarColor: updated.avatarColor,
             authorPhotoUrl: updated.photoUrl,
             authorAvatarFrame: updated.avatarFrame,
-            authorRoleName: msg.authorRoleName,
-            authorRoleColor: msg.authorRoleColor,
-            content: msg.content,
-            imageUrl: msg.imageUrl,
-            replyToMessageId: msg.replyToMessageId,
-            replyToAuthorName: msg.replyToAuthorName,
-            replyToPreview: msg.replyToPreview,
-            reactions: msg.reactions,
-            edited: msg.edited,
-            createdAt: msg.createdAt,
           );
         }
         return msg;
@@ -1368,24 +1759,12 @@ class AppController extends ChangeNotifier {
 
     messages = messages.map((msg) {
       if (msg.authorId == u.id) {
-        return ChatMessage(
-          id: msg.id,
-          authorId: msg.authorId,
+        return msg.copyWithAuthor(
           authorName: u.displayName,
           authorHandle: u.handle,
           authorAvatarColor: u.avatarColor,
           authorPhotoUrl: u.photoUrl,
           authorAvatarFrame: u.avatarFrame,
-          authorRoleName: msg.authorRoleName,
-          authorRoleColor: msg.authorRoleColor,
-          content: msg.content,
-          imageUrl: msg.imageUrl,
-          replyToMessageId: msg.replyToMessageId,
-          replyToAuthorName: msg.replyToAuthorName,
-          replyToPreview: msg.replyToPreview,
-          reactions: msg.reactions,
-          edited: msg.edited,
-          createdAt: msg.createdAt,
         );
       }
       return msg;
@@ -1396,11 +1775,58 @@ class AppController extends ChangeNotifier {
   // Voice Channel Actions
   // ==============================
 
+  void dismissIncomingDmCall() {
+    incomingDmCall = null;
+    _incomingCallTimer?.cancel();
+    notifyListeners();
+  }
+
+  Future<void> acceptIncomingDmCall() async {
+    final alert = incomingDmCall;
+    if (alert == null) return;
+    dismissIncomingDmCall();
+    DmThread? target;
+    for (final t in dmThreads) {
+      if (t.id == alert.threadId) {
+        target = t;
+        break;
+      }
+    }
+    if (target == null) {
+      try {
+        dmThreads = await api.listDmThreads();
+        for (final t in dmThreads) {
+          if (t.id == alert.threadId) {
+            target = t;
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+    if (target != null) {
+      await selectDmThread(target);
+      await startDmVoiceCall(target);
+    }
+  }
+
+  Future<void> startDmVoiceCall(DmThread thread) async {
+    final dmChannel = Channel(
+      id: 'dm-${thread.id}',
+      serverId: 'dm',
+      name: 'Chamada • ${thread.peer.displayName}',
+      type: ChannelType.voice,
+      category: 'CHAMADA DIRETA',
+    );
+    await joinVoice(dmChannel);
+  }
+
   Future<void> joinVoice(Channel channel) async {
+    final isDmVoice = channel.serverId == 'dm' && channel.id.startsWith('dm-');
+    final dmThreadId = isDmVoice ? channel.id.substring(3) : '';
     final prevCh = activeVoiceChannel;
     if (prevCh != null && prevCh.id != channel.id) {
       _realtime.leaveTopic('voice:${prevCh.id}');
-      if (selectedChannel?.id != prevCh.id) {
+      if (prevCh.serverId != 'dm' && selectedChannel?.id != prevCh.id) {
         _realtime.leaveTopic('channel:${prevCh.id}');
       }
       final meId = currentUser?.id;
@@ -1430,19 +1856,32 @@ class AppController extends ChangeNotifier {
     voiceRoomsByChannel[channel.id] = voiceParticipants;
     notifyListeners();
 
-    // Join the Voice Channel's dedicated persistent text chat topic in background
-    _realtime.joinTopic('channel:${channel.id}');
-    unawaited(
-      api.listMessages(channel.id).then((msgs) {
-        if (activeVoiceChannel?.id == channel.id) {
-          voiceChatMessages = msgs;
-          notifyListeners();
-        }
-      }).catchError((_) {}),
-    );
+    if (isDmVoice) {
+      _realtime.joinTopic('dm:$dmThreadId');
+      unawaited(
+        api.listDmMessages(dmThreadId).then((msgs) {
+          if (activeVoiceChannel?.id == channel.id) {
+            voiceChatMessages = msgs;
+            notifyListeners();
+          }
+        }).catchError((_) {}),
+      );
+    } else {
+      _realtime.joinTopic('channel:${channel.id}');
+      unawaited(
+        api.listMessages(channel.id).then((msgs) {
+          if (activeVoiceChannel?.id == channel.id) {
+            voiceChatMessages = msgs;
+            notifyListeners();
+          }
+        }).catchError((_) {}),
+      );
+    }
 
     try {
-      final session = await api.issueVoiceToken(channel.id);
+      final session = isDmVoice
+          ? await api.issueDmVoiceToken(dmThreadId)
+          : await api.issueVoiceToken(channel.id);
       if (activeVoiceChannel?.id != channel.id) return;
       _realtime.joinTopic('voice:${channel.id}', {
         'muted': userPrefs.joinMutedByDefault,
@@ -1627,15 +2066,28 @@ class AppController extends ChangeNotifier {
     voiceSideChatOpen = !voiceSideChatOpen;
     if (voiceSideChatOpen) {
       voiceSideChatUnread = 0;
-      _realtime.joinTopic('channel:${ch.id}');
-      unawaited(
-        api.listMessages(ch.id).then((msgs) {
-          if (activeVoiceChannel?.id == ch.id) {
-            voiceChatMessages = msgs;
-            notifyListeners();
-          }
-        }).catchError((_) {}),
-      );
+      if (ch.serverId == 'dm') {
+        final tid = ch.id.replaceFirst('dm-', '');
+        _realtime.joinTopic('dm:$tid');
+        unawaited(
+          api.listDmMessages(tid).then((msgs) {
+            if (activeVoiceChannel?.id == ch.id) {
+              voiceChatMessages = msgs;
+              notifyListeners();
+            }
+          }).catchError((_) {}),
+        );
+      } else {
+        _realtime.joinTopic('channel:${ch.id}');
+        unawaited(
+          api.listMessages(ch.id).then((msgs) {
+            if (activeVoiceChannel?.id == ch.id) {
+              voiceChatMessages = msgs;
+              notifyListeners();
+            }
+          }).catchError((_) {}),
+        );
+      }
     }
     notifyListeners();
   }
@@ -1648,32 +2100,70 @@ class AppController extends ChangeNotifier {
   void sendVoiceChatTyping() {
     final ch = activeVoiceChannel;
     if (ch == null) return;
-    _realtime.push('channel:${ch.id}', 'typing', {});
+    if (ch.serverId == 'dm') {
+      _realtime.push('dm:${ch.id.replaceFirst('dm-', '')}', 'typing', {});
+    } else {
+      _realtime.push('channel:${ch.id}', 'typing', {});
+    }
   }
 
   Future<void> sendVoiceChatMessage(
     String text, {
     Uint8List? imageBytes,
     String? imageName,
+    Map<String, dynamic>? poll,
+    String? rollFormula,
   }) async {
     final ch = activeVoiceChannel;
     if (ch == null) return;
     try {
-      String? uploadedUrl;
+      String? uploadedImageUrl;
+      String? uploadedAttachmentUrl;
+      String? uploadedAttachmentName;
       if (imageBytes != null && imageName != null) {
-        uploadedUrl = await api.uploadImageBytes(imageBytes, imageName);
+        final up = await api.uploadMediaFile(imageBytes, imageName);
+        if (up.kind == 'file') {
+          uploadedAttachmentUrl = up.url;
+          uploadedAttachmentName = up.originalName;
+        } else {
+          uploadedImageUrl = up.url;
+        }
       }
       final trimmed = text.trim();
-      if (trimmed.isEmpty && uploadedUrl == null) return;
+      if (trimmed.isEmpty &&
+          uploadedImageUrl == null &&
+          uploadedAttachmentUrl == null &&
+          poll == null &&
+          (rollFormula == null || rollFormula.trim().isEmpty)) {
+        return;
+      }
       final replyId = voiceChatReplyingTo?.id;
       voiceChatReplyingTo = null;
-      final msg = await api.sendMessage(
-        channelId: ch.id,
-        content: trimmed,
-        imageUrl: uploadedUrl,
-        replyToMessageId: replyId,
-      );
+      final msg = ch.serverId == 'dm'
+          ? await api.sendDmMessage(
+              threadId: ch.id.replaceFirst('dm-', ''),
+              content: trimmed,
+              imageUrl: uploadedImageUrl,
+              attachmentUrl: uploadedAttachmentUrl,
+              attachmentName: uploadedAttachmentName,
+              replyToMessageId: replyId,
+              poll: poll,
+              rollFormula: rollFormula,
+            )
+          : await api.sendMessage(
+              channelId: ch.id,
+              content: trimmed,
+              imageUrl: uploadedImageUrl,
+              attachmentUrl: uploadedAttachmentUrl,
+              attachmentName: uploadedAttachmentName,
+              replyToMessageId: replyId,
+              poll: poll,
+              rollFormula: rollFormula,
+            );
       _upsertVoiceChatMessage(msg);
+      if (ch.serverId == 'dm' && selectedDm?.id == ch.id.replaceFirst('dm-', '')) {
+        _upsertMessage(msg);
+      }
       notifyListeners();
     } catch (e) {
       reportError('Falha ao enviar mensagem no chat da chamada', e);
@@ -1686,12 +2176,19 @@ class AppController extends ChangeNotifier {
     if (ch == null) return;
     final replyId = voiceChatReplyingTo?.id;
     voiceChatReplyingTo = null;
-    final msg = await api.sendMessage(
-      channelId: ch.id,
-      content: caption.trim(),
-      imageUrl: mediaUrl,
-      replyToMessageId: replyId,
-    );
+    final msg = ch.serverId == 'dm'
+        ? await api.sendDmMessage(
+            threadId: ch.id.replaceFirst('dm-', ''),
+            content: caption.trim(),
+            imageUrl: mediaUrl,
+            replyToMessageId: replyId,
+          )
+        : await api.sendMessage(
+            channelId: ch.id,
+            content: caption.trim(),
+            imageUrl: mediaUrl,
+            replyToMessageId: replyId,
+          );
     _upsertVoiceChatMessage(msg);
     notifyListeners();
   }
@@ -1700,7 +2197,9 @@ class AppController extends ChangeNotifier {
     final ch = activeVoiceChannel;
     if (ch == null) return;
     try {
-      final updated = await api.toggleReaction(ch.id, messageId, emoji);
+      final updated = ch.serverId == 'dm'
+          ? await api.toggleDmReaction(ch.id.replaceFirst('dm-', ''), messageId, emoji)
+          : await api.toggleReaction(ch.id, messageId, emoji);
       _upsertVoiceChatMessage(updated);
       notifyListeners();
     } catch (e) {
@@ -1712,7 +2211,11 @@ class AppController extends ChangeNotifier {
     final ch = activeVoiceChannel;
     if (ch == null) return;
     try {
-      await api.deleteMessage(ch.id, messageId);
+      if (ch.serverId == 'dm') {
+        await api.deleteDmMessage(ch.id.replaceFirst('dm-', ''), messageId);
+      } else {
+        await api.deleteMessage(ch.id, messageId);
+      }
       voiceChatMessages = voiceChatMessages.where((m) => m.id != messageId).toList();
       notifyListeners();
     } catch (e) {
@@ -1867,18 +2370,67 @@ class AppController extends ChangeNotifier {
       }
       return;
     }
+    if (event == 'dm_call_ringing') {
+      final myId = currentUser?.id;
+      final targetId = payload['targetUserId']?.toString();
+      final callerId = payload['callerId']?.toString() ?? '';
+      final chId = payload['channelId']?.toString() ?? '';
+      if (myId != null &&
+          targetId == myId &&
+          callerId != myId &&
+          activeVoiceChannel?.id != chId) {
+        incomingDmCall = IncomingDmCallAlert(
+          threadId: payload['threadId']?.toString() ?? '',
+          channelId: chId,
+          callerId: callerId,
+          callerName: payload['callerName']?.toString() ?? 'Iniciado',
+          callerPhotoUrl: payload['callerPhotoUrl']?.toString(),
+        );
+        SoundEffects.instance.play(VoxSound.join);
+        _incomingCallTimer?.cancel();
+        _incomingCallTimer = Timer(const Duration(seconds: 25), () {
+          incomingDmCall = null;
+          notifyListeners();
+        });
+        notifyListeners();
+      }
+      return;
+    }
     if (topic.startsWith('channel:') || topic.startsWith('dm:')) {
       final isChannelTopic = topic.startsWith('channel:');
       final topicChannelId = isChannelTopic ? topic.substring('channel:'.length) : '';
-      final isVoiceChat =
-          isChannelTopic && activeVoiceChannel != null && activeVoiceChannel!.id == topicChannelId;
-      final isMainChat = (!isChannelTopic && activeSection == ActiveSection.dms &&
+      final topicDmId = !isChannelTopic ? topic.substring('dm:'.length) : '';
+      final isVoiceChat = activeVoiceChannel != null &&
+          ((isChannelTopic && activeVoiceChannel!.id == topicChannelId) ||
+              (!isChannelTopic &&
+                  activeVoiceChannel!.serverId == 'dm' &&
+                  activeVoiceChannel!.id == 'dm-$topicDmId'));
+      final isMainChat = (!isChannelTopic &&
+              activeSection == ActiveSection.dms &&
               selectedDm != null &&
               topic == 'dm:${selectedDm!.id}') ||
           (isChannelTopic && selectedChannel?.id == topicChannelId);
 
+      if (event == 'thread_message_created') {
+        final incoming = ChatMessage.fromJson(payload);
+        if (activeThreadParent != null &&
+            incoming.parentMessageId == activeThreadParent!.id) {
+          final idx = activeThreadMessages.indexWhere((m) => m.id == incoming.id);
+          if (idx >= 0) {
+            activeThreadMessages = [...activeThreadMessages]..[idx] = incoming;
+          } else {
+            activeThreadMessages = [...activeThreadMessages, incoming];
+          }
+          notifyListeners();
+        }
+        return;
+      }
+
       if (event == 'message_created' || event == 'message_updated') {
         final incoming = ChatMessage.fromJson(payload);
+        if (activeThreadParent?.id == incoming.id) {
+          activeThreadParent = incoming;
+        }
         bool playChime = false;
 
         if (isVoiceChat) {
@@ -1938,9 +2490,50 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     } else if (topic.startsWith('server:')) {
-      if (event == 'channel_created') {
+      if (event == 'server_updated') {
+        final updated = VoxServer.fromJson(payload);
+        servers = servers.map((s) => s.id == updated.id ? updated : s).toList();
+        if (selectedServer?.id == updated.id) {
+          selectedServer = updated;
+        }
+        notifyListeners();
+      } else if (event == 'server_deleted') {
+        final sid = payload['serverId']?.toString();
+        servers = servers.where((s) => s.id != sid).toList();
+        if (selectedServer?.id == sid) {
+          selectedServer = servers.isNotEmpty ? servers.first : null;
+          if (selectedServer != null) {
+            unawaited(selectServer(selectedServer!));
+          } else {
+            channels = [];
+            members = [];
+            roles = [];
+            selectedChannel = null;
+            messages = [];
+          }
+        }
+        notifyListeners();
+      } else if (event == 'channel_created') {
         final ch = Channel.fromJson(payload);
         if (!channels.any((c) => c.id == ch.id)) channels = [...channels, ch];
+        notifyListeners();
+      } else if (event == 'channel_updated') {
+        final ch = Channel.fromJson(payload);
+        channels = channels.map((c) => c.id == ch.id ? ch : c).toList();
+        if (selectedChannel?.id == ch.id) selectedChannel = ch;
+        if (activeVoiceChannel?.id == ch.id) activeVoiceChannel = ch;
+        notifyListeners();
+      } else if (event == 'channel_deleted') {
+        final cid = payload['id']?.toString();
+        channels = channels.where((c) => c.id != cid).toList();
+        if (selectedChannel?.id == cid) {
+          selectedChannel = textChannels.isNotEmpty ? textChannels.first : null;
+          if (selectedChannel != null) {
+            unawaited(selectChannel(selectedChannel!));
+          } else {
+            messages = [];
+          }
+        }
         notifyListeners();
       } else if (event == 'role_created') {
         final role = ServerRole.fromJson(payload);

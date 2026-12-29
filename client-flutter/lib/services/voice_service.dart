@@ -140,6 +140,26 @@ class VoiceService {
   static const _kPrefEcho = 'vox_audio_echo';
   static const _kPrefNoise = 'vox_audio_noise';
   static const _kPrefAgc = 'vox_audio_agc';
+  static const _kPrefPeerVols = 'vox_audio_peer_volumes';
+
+  final Map<String, double> _peerVolumes = <String, double>{};
+
+  double peerVolumeFor(String userId) => (_peerVolumes[userId] ?? 1.0).clamp(0.0, 2.0);
+
+  Future<void> setPeerVolume(String userId, double multiplier) async {
+    if (userId.isEmpty) return;
+    final clamped = multiplier.clamp(0.0, 2.0);
+    if ((clamped - 1.0).abs() < 0.01) {
+      _peerVolumes.remove(userId);
+    } else {
+      _peerVolumes[userId] = clamped;
+    }
+    _applyRemoteVolume();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(_kPrefPeerVols, jsonEncode(_peerVolumes));
+    } catch (_) {}
+  }
 
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
@@ -272,6 +292,18 @@ class VoiceService {
       prefs.echoCancellation = sp.getBool(_kPrefEcho) ?? true;
       prefs.noiseSuppression = sp.getBool(_kPrefNoise) ?? true;
       prefs.autoGainControl = sp.getBool(_kPrefAgc) ?? true;
+      final rawPeerVols = sp.getString(_kPrefPeerVols);
+      if (rawPeerVols != null && rawPeerVols.isNotEmpty) {
+        final decoded = jsonDecode(rawPeerVols);
+        if (decoded is Map) {
+          _peerVolumes.clear();
+          decoded.forEach((k, v) {
+            if (v is num) {
+              _peerVolumes[k.toString()] = v.toDouble().clamp(0.0, 2.0);
+            }
+          });
+        }
+      }
       if (prefs.outputDeviceId != null && prefs.outputDeviceId!.isNotEmpty) {
         try {
           await Helper.selectAudioOutput(prefs.outputDeviceId!);
@@ -1363,17 +1395,17 @@ class VoiceService {
   void _applyRemoteVolume() {
     final baseVol = deafened ? 0.0 : prefs.outputVolume;
     _remoteAudioStreams.forEach((streamId, stream) {
-      // Mute duplicate delayed SFU audio stream whenever direct P2P fast-path is active for that peer
       String? ownerId;
       if (streamId.startsWith('audio:')) {
         ownerId = streamId.substring('audio:'.length);
       }
+      final mult = ownerId != null ? peerVolumeFor(ownerId) : 1.0;
       final bypassedByP2p =
           ownerId != null && (_p2pLinks[ownerId]?.isDeliveringAudio ?? false);
-      final effectiveSfuVol = bypassedByP2p ? 0.0 : baseVol;
+      final effectiveSfuVol = bypassedByP2p ? 0.0 : (baseVol * mult).clamp(0.0, 4.0);
       for (final track in stream.getAudioTracks()) {
         try {
-          track.enabled = !deafened && !bypassedByP2p;
+          track.enabled = !deafened && !bypassedByP2p && mult > 0.001;
           Helper.setVolume(effectiveSfuVol, track);
         } catch (_) {}
       }
@@ -1382,10 +1414,12 @@ class VoiceService {
     for (final link in _p2pLinks.values) {
       final p2pStream = link.remoteStream;
       if (p2pStream == null) continue;
-      final activeVol = link.isDeliveringAudio ? baseVol : 0.0;
+      final mult = peerVolumeFor(link.peerId);
+      final activeVol =
+          link.isDeliveringAudio ? (baseVol * mult).clamp(0.0, 4.0) : 0.0;
       for (final track in p2pStream.getAudioTracks()) {
         try {
-          track.enabled = !deafened && link.isDeliveringAudio;
+          track.enabled = !deafened && link.isDeliveringAudio && mult > 0.001;
           Helper.setVolume(activeVol, track);
         } catch (_) {}
       }

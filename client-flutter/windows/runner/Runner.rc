@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "app.voxguild" "\0"
-            VALUE "FileDescription", "voxguild" "\0"
+            VALUE "CompanyName", "Ominiosos" "\0"
+            VALUE "FileDescription", "BadRolls - Roll For Your Life" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "voxguild" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 app.voxguild. All rights reserved." "\0"
+            VALUE "InternalName", "BadRolls" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Ominiosos. All rights reserved." "\0"
             VALUE "OriginalFilename", "voxguild.exe" "\0"
-            VALUE "ProductName", "voxguild" "\0"
+            VALUE "ProductName", "BadRolls" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,7 +1,7 @@
 name: voxguild
 description: Rede social de comunidades estilo Discord com Elixir (Phoenix), Go (WebRTC SFU) e Flutter.
 publish_to: "none"
-version: 0.8.6+15
+version: 1.0.0+16
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -27,10 +27,14 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/badrolls_logo.png
     - assets/images/voxguild_logo.jpg
     - assets/images/auth_hero.jpg
     - assets/images/server_banner.jpg
   fonts:
+    - family: Raleway
+      fonts:
+        - asset: assets/fonts/raleway.ttf
     - family: SpaceGrotesk
       fonts:
         - asset: assets/fonts/space_grotesk.ttf

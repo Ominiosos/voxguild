@@ -47,7 +47,7 @@ class ApiClient {
     required String password,
     required String displayName,
     required String handle,
-    String avatarColor = '#5865F2',
+    String avatarColor = '#FFC400',
   }) async {
     final resp = await http.post(
       _uri('/api/auth/register'),
@@ -86,7 +86,6 @@ class ApiClient {
   Future<({String token, UserProfile user})> refreshAuthSession() async {
     final resp = await http.post(_uri('/api/auth/refresh'), headers: _headers());
     if (resp.statusCode == 404) {
-      // Backward compatibility if connecting to an older server without /api/auth/refresh
       final u = await getMe();
       return (token: token ?? '', user: u);
     }
@@ -278,14 +277,27 @@ class ApiClient {
     );
   }
 
-  Future<String> uploadImageBytes(Uint8List bytes, String filename) async {
+  Future<({String url, String filename, String originalName, String kind})> uploadMediaFile(
+    Uint8List bytes,
+    String filename,
+  ) async {
     final req = http.MultipartRequest('POST', _uri('/api/uploads'));
     req.headers.addAll(_headers(json: false));
     req.files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
     final streamed = await req.send();
     final resp = await http.Response.fromStream(streamed);
     final data = await _handle(resp);
-    return data['url'].toString();
+    return (
+      url: (data['url'] ?? '').toString(),
+      filename: (data['filename'] ?? '').toString(),
+      originalName: (data['originalName'] ?? filename).toString(),
+      kind: (data['kind'] ?? 'image').toString(),
+    );
+  }
+
+  Future<String> uploadImageBytes(Uint8List bytes, String filename) async {
+    final uploaded = await uploadMediaFile(bytes, filename);
+    return uploaded.url;
   }
 
   Future<List<VoxServer>> listServers() async {
@@ -299,7 +311,9 @@ class ApiClient {
     required String name,
     String? description,
     String? iconInitials,
-    String accentColor = '#5865F2',
+    String accentColor = '#FFC400',
+    String? iconUrl,
+    String? bannerUrl,
   }) async {
     final resp = await http.post(
       _uri('/api/servers'),
@@ -309,9 +323,43 @@ class ApiClient {
         'description': description,
         'iconInitials': iconInitials,
         'accentColor': accentColor,
+        if (iconUrl != null) 'iconUrl': iconUrl,
+        if (bannerUrl != null) 'bannerUrl': bannerUrl,
       }),
     );
     return _handle(resp);
+  }
+
+  Future<VoxServer> updateServer({
+    required String serverId,
+    String? name,
+    String? description,
+    String? iconInitials,
+    String? accentColor,
+    String? iconUrl,
+    String? bannerUrl,
+  }) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name;
+    if (description != null) body['description'] = description;
+    if (iconInitials != null) body['iconInitials'] = iconInitials;
+    if (accentColor != null) body['accentColor'] = accentColor;
+    if (iconUrl != null) body['iconUrl'] = iconUrl;
+    if (bannerUrl != null) body['bannerUrl'] = bannerUrl;
+    final data = await _handle(await http.patch(
+      _uri('/api/servers/$serverId'),
+      headers: _headers(),
+      body: jsonEncode(body),
+    ));
+    return VoxServer.fromJson(data['server'] as Map<String, dynamic>);
+  }
+
+  Future<void> leaveServer(String serverId) async {
+    await _handle(await http.delete(_uri('/api/servers/$serverId/leave'), headers: _headers()));
+  }
+
+  Future<void> deleteServer(String serverId) async {
+    await _handle(await http.delete(_uri('/api/servers/$serverId'), headers: _headers()));
   }
 
   Future<Map<String, dynamic>> joinByInvite(String inviteCode) async {
@@ -332,13 +380,47 @@ class ApiClient {
     required String name,
     required ChannelType type,
     String? topic,
+    String? category,
+    int slowmodeSeconds = 0,
   }) async {
     final data = await _handle(await http.post(
       _uri('/api/servers/$serverId/channels'),
       headers: _headers(),
-      body: jsonEncode({'name': name, 'type': type.raw, 'topic': topic}),
+      body: jsonEncode({
+        'name': name,
+        'type': type.raw,
+        'topic': topic,
+        if (category != null && category.trim().isNotEmpty) 'category': category.trim(),
+        'slowmodeSeconds': slowmodeSeconds,
+      }),
     ));
     return Channel.fromJson(data['channel'] as Map<String, dynamic>);
+  }
+
+  Future<Channel> updateChannel({
+    required String channelId,
+    String? name,
+    String? topic,
+    String? category,
+    int? slowmodeSeconds,
+    int? position,
+  }) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name;
+    if (topic != null) body['topic'] = topic;
+    if (category != null) body['category'] = category;
+    if (slowmodeSeconds != null) body['slowmodeSeconds'] = slowmodeSeconds;
+    if (position != null) body['position'] = position;
+    final data = await _handle(await http.patch(
+      _uri('/api/channels/$channelId'),
+      headers: _headers(),
+      body: jsonEncode(body),
+    ));
+    return Channel.fromJson(data['channel'] as Map<String, dynamic>);
+  }
+
+  Future<void> deleteChannel(String channelId) async {
+    await _handle(await http.delete(_uri('/api/channels/$channelId'), headers: _headers()));
   }
 
   Future<ServerRole> createRole({
@@ -392,11 +474,52 @@ class ApiClient {
         .toList();
   }
 
+  Future<List<ChatMessage>> listPinnedMessages(String channelId) async {
+    final data = await _handle(
+      await http.get(_uri('/api/channels/$channelId/pins'), headers: _headers()),
+    );
+    return (data['messages'] as List<dynamic>? ?? [])
+        .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<({ChatMessage parent, List<ChatMessage> messages})> listThreadMessages(
+    String channelId,
+    String parentMessageId,
+  ) async {
+    final data = await _handle(await http.get(
+      _uri('/api/channels/$channelId/messages/$parentMessageId/thread'),
+      headers: _headers(),
+    ));
+    return (
+      parent: ChatMessage.fromJson(data['parent'] as Map<String, dynamic>),
+      messages: (data['messages'] as List<dynamic>? ?? [])
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  Future<List<ChatMessage>> searchServerMessages(String serverId, String query) async {
+    final data = await _handle(await http.get(
+      _uri('/api/servers/$serverId/messages/search', {'q': query}),
+      headers: _headers(),
+    ));
+    return (data['messages'] as List<dynamic>? ?? [])
+        .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<ChatMessage> sendMessage({
     required String channelId,
     required String content,
     String? imageUrl,
+    String? attachmentUrl,
+    String? attachmentName,
     String? replyToMessageId,
+    String? parentMessageId,
+    String? threadTitle,
+    Map<String, dynamic>? poll,
+    String? rollFormula,
   }) async {
     final data = await _handle(await http.post(
       _uri('/api/channels/$channelId/messages'),
@@ -404,8 +527,41 @@ class ApiClient {
       body: jsonEncode({
         'content': content,
         if (imageUrl != null) 'imageUrl': imageUrl,
+        if (attachmentUrl != null) 'attachmentUrl': attachmentUrl,
+        if (attachmentName != null) 'attachmentName': attachmentName,
         if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+        if (parentMessageId != null) 'parentMessageId': parentMessageId,
+        if (threadTitle != null) 'threadTitle': threadTitle,
+        if (poll != null) 'poll': poll,
+        if (rollFormula != null) 'rollFormula': rollFormula,
       }),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<ChatMessage> editMessage(String channelId, String messageId, String content) async {
+    final data = await _handle(await http.patch(
+      _uri('/api/channels/$channelId/messages/$messageId'),
+      headers: _headers(),
+      body: jsonEncode({'content': content}),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<ChatMessage> togglePinMessage(String channelId, String messageId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/channels/$channelId/messages/$messageId/pin'),
+      headers: _headers(),
+      body: jsonEncode({}),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<ChatMessage> votePoll(String channelId, String messageId, String optionId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/channels/$channelId/messages/$messageId/vote'),
+      headers: _headers(),
+      body: jsonEncode({'optionId': optionId}),
     ));
     return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
   }
@@ -429,6 +585,14 @@ class ApiClient {
   Future<VoiceSessionInfo> issueVoiceToken(String channelId) async {
     final data = await _handle(await http.post(
       _uri('/api/channels/$channelId/voice/token'),
+      headers: _headers(),
+    ));
+    return VoiceSessionInfo.fromJson(data);
+  }
+
+  Future<VoiceSessionInfo> issueDmVoiceToken(String threadId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/dms/$threadId/voice/token'),
       headers: _headers(),
     ));
     return VoiceSessionInfo.fromJson(data);
@@ -467,11 +631,24 @@ class ApiClient {
         .toList();
   }
 
+  Future<List<ChatMessage>> listDmPinnedMessages(String threadId) async {
+    final data = await _handle(
+      await http.get(_uri('/api/dms/$threadId/pins'), headers: _headers()),
+    );
+    return (data['messages'] as List<dynamic>? ?? [])
+        .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<ChatMessage> sendDmMessage({
     required String threadId,
     required String content,
     String? imageUrl,
+    String? attachmentUrl,
+    String? attachmentName,
     String? replyToMessageId,
+    Map<String, dynamic>? poll,
+    String? rollFormula,
   }) async {
     final data = await _handle(await http.post(
       _uri('/api/dms/$threadId/messages'),
@@ -479,8 +656,46 @@ class ApiClient {
       body: jsonEncode({
         'content': content,
         if (imageUrl != null) 'imageUrl': imageUrl,
+        if (attachmentUrl != null) 'attachmentUrl': attachmentUrl,
+        if (attachmentName != null) 'attachmentName': attachmentName,
         if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+        if (poll != null) 'poll': poll,
+        if (rollFormula != null) 'rollFormula': rollFormula,
       }),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<ChatMessage> editDmMessage(String threadId, String messageId, String content) async {
+    final data = await _handle(await http.patch(
+      _uri('/api/dms/$threadId/messages/$messageId'),
+      headers: _headers(),
+      body: jsonEncode({'content': content}),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<void> deleteDmMessage(String threadId, String messageId) async {
+    await _handle(await http.delete(
+      _uri('/api/dms/$threadId/messages/$messageId'),
+      headers: _headers(),
+    ));
+  }
+
+  Future<ChatMessage> toggleDmPinMessage(String threadId, String messageId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/dms/$threadId/messages/$messageId/pin'),
+      headers: _headers(),
+      body: jsonEncode({}),
+    ));
+    return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
+  }
+
+  Future<ChatMessage> voteDmPoll(String threadId, String messageId, String optionId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/dms/$threadId/messages/$messageId/vote'),
+      headers: _headers(),
+      body: jsonEncode({'optionId': optionId}),
     ));
     return ChatMessage.fromJson(data['message'] as Map<String, dynamic>);
   }

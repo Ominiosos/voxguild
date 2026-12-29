@@ -6,6 +6,7 @@ defmodule VoxGuild.Voice do
   alias VoxGuild.Accounts.User
   alias VoxGuild.Communities
   alias VoxGuild.Communities.Channel
+  alias VoxGuild.Messaging
   alias VoxGuild.Token
 
   def issue_voice_session(%User{} = user, channel_id, request_host \\ nil) do
@@ -39,17 +40,63 @@ defmodule VoxGuild.Voice do
       sfu_ws_url = resolve_sfu_ws_url(request_host)
 
       {:ok,
-        %{
-          channelId: channel.id,
-          serverId: channel.server_id,
-          sfuWsUrl: sfu_ws_url,
-          token: voice_token,
-          iceServers: build_ice_servers()
-        }}
+       %{
+         channelId: channel.id,
+         serverId: channel.server_id,
+         sfuWsUrl: sfu_ws_url,
+         token: voice_token,
+         iceServers: build_ice_servers()
+       }}
     else
       nil -> {:error, :not_found}
       %Channel{} -> {:error, :not_voice_channel}
       _ -> {:error, :forbidden}
+    end
+  end
+
+  def issue_dm_voice_session(%User{} = user, thread_id, request_host \\ nil) do
+    with {:ok, thread} <- Messaging.get_dm_thread_for_user(thread_id, user.id) do
+      dm_voice_channel_id = "dm-#{thread.id}"
+      peer_id = if thread.user_a_id == user.id, do: thread.user_b_id, else: thread.user_a_id
+      signed_photo = VoxGuild.Security.sign_media_path(user.photo_url)
+
+      voice_token =
+        Token.sign_voice_token(%{
+          user_id: user.id,
+          server_id: "dm",
+          channel_id: dm_voice_channel_id,
+          display_name: user.display_name,
+          avatar_color: user.avatar_color,
+          photo_url: signed_photo,
+          avatar_frame: user.avatar_frame || "none",
+          role_color: "#FFC400"
+        })
+
+      sfu_ws_url = resolve_sfu_ws_url(request_host)
+
+      if Process.whereis(VoxGuild.PubSub) do
+        ring_payload = %{
+          threadId: thread.id,
+          channelId: dm_voice_channel_id,
+          callerId: user.id,
+          callerName: user.display_name,
+          callerPhotoUrl: signed_photo,
+          targetUserId: peer_id
+        }
+
+        VoxGuildWeb.Endpoint.broadcast("dm:#{thread.id}", "dm_call_ringing", ring_payload)
+        VoxGuildWeb.Endpoint.broadcast("presence:lobby", "dm_call_ringing", ring_payload)
+      end
+
+      {:ok,
+       %{
+         channelId: dm_voice_channel_id,
+         serverId: "dm",
+         threadId: thread.id,
+         sfuWsUrl: sfu_ws_url,
+         token: voice_token,
+         iceServers: build_ice_servers()
+       }}
     end
   end
 
@@ -65,7 +112,7 @@ defmodule VoxGuild.Voice do
         avatar_color: user.avatar_color,
         photo_url: VoxGuild.Security.sign_media_path(user.photo_url),
         avatar_frame: user.avatar_frame || "none",
-        role_color: "#23A55A"
+        role_color: "#FFC400"
       })
 
     sfu_ws_url = resolve_sfu_ws_url(request_host)
@@ -134,8 +181,16 @@ defmodule VoxGuild.Voice do
   def handle_sfu_event(%{"channel_id" => channel_id, "event" => event} = payload) do
     VoxGuildWeb.Endpoint.broadcast("voice:#{channel_id}", "sfu_#{event}", payload)
 
-    if server_id = payload["server_id"] do
-      VoxGuildWeb.Endpoint.broadcast("server:#{server_id}", "voice_room_updated", payload)
+    case payload["server_id"] do
+      "dm" ->
+        thread_id = String.replace_prefix(channel_id, "dm-", "")
+        VoxGuildWeb.Endpoint.broadcast("dm:#{thread_id}", "voice_room_updated", payload)
+
+      server_id when is_binary(server_id) and server_id != "" ->
+        VoxGuildWeb.Endpoint.broadcast("server:#{server_id}", "voice_room_updated", payload)
+
+      _ ->
+        :ok
     end
 
     :ok

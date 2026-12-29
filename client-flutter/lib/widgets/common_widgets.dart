@@ -6,6 +6,7 @@ import '../core/config.dart';
 import '../core/preferences.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import 'ominiosos_branding.dart';
 
 Color presenceColor(PresenceStatus status) {
   switch (status) {
@@ -412,14 +413,25 @@ class _AnimatedProfileBannerState extends State<AnimatedProfileBanner>
   }
 
   Widget _buildFallbackGradient(Color a, Color b) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [a, b],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [a, b],
+            ),
+          ),
         ),
-      ),
+        CustomPaint(
+          painter: OminiososTopographicPainter(
+            primaryColor: VoxColors.ominiososGold.withValues(alpha: 0.14),
+            secondaryColor: Colors.white.withValues(alpha: 0.08),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1136,11 +1148,11 @@ class _UserProfileCardState extends State<UserProfileCard> {
                             const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 3),
                               child: Tooltip(
-                                message: 'Perfil Personalizado VoxGuild',
+                                message: 'Selo Oculto BadRolls • Ominiosos',
                                 child: Icon(
-                                  Icons.auto_awesome_rounded,
+                                  Icons.visibility_rounded,
                                   size: 15,
-                                  color: Color(0xFFEB459E),
+                                  color: VoxColors.ominiososGold,
                                 ),
                               ),
                             ),
@@ -1630,6 +1642,8 @@ class ServerRailTile extends StatelessWidget {
     required this.onTap,
     this.colorHex,
     this.icon,
+    this.imageUrl,
+    this.assetImagePath,
     this.tooltip,
   });
 
@@ -1638,52 +1652,115 @@ class ServerRailTile extends StatelessWidget {
   final VoidCallback onTap;
   final String? colorHex;
   final IconData? icon;
+  final String? imageUrl;
+  final String? assetImagePath;
   final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected
-        ? (colorHex != null ? VoxColors.fromHex(colorHex) : VoxColors.blurple)
-        : VoxColors.graphiteChat;
+    final accent = colorHex != null ? VoxColors.fromHex(colorHex) : VoxColors.blurple;
+    final bg = selected ? accent : VoxColors.graphiteElevated;
+    final fg = selected ? VoxColors.foregroundOn(bg) : VoxColors.textPrimary;
+    final resolvedImg = VoxConfig.resolveMediaUrl(imageUrl);
+
+    Widget innerContent;
+    if (assetImagePath != null && assetImagePath!.isNotEmpty) {
+      innerContent = Padding(
+        padding: const EdgeInsets.all(4.5),
+        child: Image.asset(assetImagePath!, fit: BoxFit.contain),
+      );
+    } else if (resolvedImg.isNotEmpty) {
+      innerContent = ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Image.network(
+          resolvedImg,
+          width: 44,
+          height: 44,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Text(
+            label.length > 3 ? label.substring(0, 3) : label,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              fontFamily: 'Raleway',
+            ),
+          ),
+        ),
+      );
+    } else if (icon != null) {
+      innerContent = Icon(
+        icon,
+        color: selected ? fg : (colorHex != null ? accent : VoxColors.textPrimary),
+        size: 21,
+      );
+    } else {
+      innerContent = Text(
+        label.length > 3 ? label.substring(0, 3) : label,
+        style: TextStyle(
+          color: fg,
+          fontWeight: FontWeight.w800,
+          fontSize: 13,
+          fontFamily: 'Raleway',
+          letterSpacing: 0.4,
+        ),
+      );
+    }
 
     final tile = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(selected ? 14 : 24),
+      borderRadius: BorderRadius.circular(12),
       child: SizedBox(
-        width: 68,
+        width: 72,
         height: 48,
         child: Row(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 4,
-              height: selected ? 34 : 0,
-              decoration: const BoxDecoration(
-                color: VoxColors.textPrimary,
-                borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
+            // Distinct Ominiosos Golden Diamond Sigil instead of Discord's white side pill
+            SizedBox(
+              width: 12,
+              child: Center(
+                child: AnimatedScale(
+                  scale: selected ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 160),
+                  child: Transform.rotate(
+                    angle: math.pi / 4,
+                    child: Container(
+                      width: 6.5,
+                      height: 6.5,
+                      decoration: BoxDecoration(
+                        color: VoxColors.ominiososGold,
+                        borderRadius: BorderRadius.circular(1.2),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 2),
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(selected ? 14 : 22),
+                color: assetImagePath != null ? VoxColors.graphiteSidebar : bg,
+                borderRadius: BorderRadius.circular(selected ? 11 : 14),
+                border: Border.all(
+                  color: selected
+                      ? VoxColors.ominiososGold
+                      : VoxColors.graphiteBorder.withValues(alpha: 0.85),
+                  width: selected ? 1.5 : 1.0,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: VoxColors.ominiososGold.withValues(alpha: 0.22),
+                          blurRadius: 10,
+                        ),
+                      ]
+                    : null,
               ),
               alignment: Alignment.center,
-              child: icon != null
-                  ? Icon(icon, color: selected ? Colors.white : VoxColors.textPrimary, size: 22)
-                  : Text(
-                      label.length > 3 ? label.substring(0, 3) : label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        fontFamily: 'SpaceGrotesk',
-                      ),
-                    ),
+              child: innerContent,
             ),
           ],
         ),

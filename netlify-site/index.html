@@ -3,169 +3,419 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VoxGuild — Baixar para Windows PC e Android</title>
+  <title>BadRolls • Ominiosos (Windows PC &amp; Android)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Raleway:wght@500;700;800;900&display=swap" rel="stylesheet" />
   <style>
+    :root {
+      --black-beauty: #010813;
+      --abyss-surface: #060E1D;
+      --abyss-panel: #0A1528;
+      --abyss-elevated: #101E36;
+      --abyss-border: #213458;
+      --spectra-yellow: #FFC400;
+      --spectra-hover: #E6B000;
+      --sugar-swizzle: #FFF8E2;
+      --text-secondary: #B8C3D9;
+      --text-muted: #6E7F9E;
+      --princess-blue: #0B2CCE;
+      --liberty-purple: #5612AF;
+      --pact-green: #1FD18A;
+      --crimson: #E5394B;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      background: radial-gradient(circle at 20% 0%, #242947 0%, #141519 55%, #0E0F12 100%);
-      color: #F2F3F5;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--black-beauty);
+      color: var(--sugar-swizzle);
+      font-family: "Raleway", system-ui, -apple-system, sans-serif;
       min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .shell {
-      max-width: 580px;
+
+    /* Official Ominiosos Brandbook Page 20 Topographic Pattern */
+    .topo-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.14;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'%3E%3Cg fill='none' stroke='%23FFC400' stroke-width='1'%3E%3Cpath d='M0 80 Q 220 20 450 95 T 900 70'/%3E%3Cpath d='M0 155 Q 250 95 470 175 T 900 140'/%3E%3Cpath d='M0 240 Q 200 300 440 220 T 900 250'/%3E%3Cpath d='M0 330 Q 240 390 480 315 T 900 345'/%3E%3Cpath d='M0 425 Q 260 480 510 410 T 900 435'/%3E%3Cpath d='M0 520 Q 230 570 470 500 T 900 530'/%3E%3Cellipse cx='190' cy='180' rx='110' ry='58'/%3E%3Cellipse cx='190' cy='180' rx='65' ry='32'/%3E%3Cellipse cx='720' cy='430' rx='135' ry='70' stroke='%230B2CCE'/%3E%3Cellipse cx='720' cy='430' rx='82' ry='41' stroke='%230B2CCE'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 900px 600px;
+    }
+
+    /* Official Ominiosos Concentric Hypnotic Rings (Pages 20-22) */
+    .hypno-rings {
+      position: fixed;
+      right: -130px;
+      top: -130px;
+      width: 340px;
+      height: 340px;
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 50%;
+      background: repeating-radial-gradient(
+        circle at center,
+        var(--spectra-yellow) 0 22px,
+        var(--black-beauty) 22px 44px
+      );
+      opacity: 0.88;
+    }
+
+    header.nav {
+      position: relative;
+      z-index: 2;
+      max-width: 1120px;
       width: 100%;
-      background: #1E1F22;
-      border: 1px solid #35373C;
-      border-radius: 18px;
-      padding: 34px;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58);
-    }
-    .top-bar {
+      margin: 0 auto;
+      padding: 26px 28px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 14px;
       flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 18px;
     }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(88, 101, 242, 0.16);
-      border: 1px solid rgba(88, 101, 242, 0.45);
-      color: #C4CCFF;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 5px 12px;
-      border-radius: 99px;
-    }
-    .srv-pill {
+
+    .wordmark {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      background: #111214;
-      border: 1px solid #2B2D31;
-      color: #B5BAC1;
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 5px 11px;
-      border-radius: 99px;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: 2.2px;
     }
+
+    .wordmark .eye {
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--spectra-yellow);
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wordmark .eye::after {
+      content: "";
+      width: 4px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--spectra-yellow);
+    }
+
+    .wordmark .gold { color: var(--spectra-yellow); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--abyss-surface);
+      border: 1px solid var(--abyss-border);
+      padding: 6px 13px;
+      border-radius: 99px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
     .dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #F0B232;
+      background: var(--spectra-yellow);
     }
-    .dot.online { background: #23A55A; box-shadow: 0 0 8px rgba(35, 165, 90, 0.7); }
-    h1 { font-size: 29px; letter-spacing: -0.6px; margin-bottom: 10px; }
-    p.lead { color: #B5BAC1; font-size: 14.5px; line-height: 1.55; margin-bottom: 20px; }
-    .box {
-      background: #111214;
-      border: 1px solid #2B2D31;
-      border-radius: 12px;
-      padding: 15px 16px;
-      margin-bottom: 20px;
-      font-size: 13px;
-      color: #B5BAC1;
+    .dot.online {
+      background: var(--pact-green);
+      box-shadow: 0 0 10px rgba(31, 209, 138, 0.7);
+    }
+
+    main.stage {
+      position: relative;
+      z-index: 2;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 28px 44px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 44px;
+      align-items: center;
+    }
+
+    @media (max-width: 880px) {
+      main.stage {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        padding: 16px 20px 36px;
+      }
+      .hypno-rings {
+        width: 220px;
+        height: 220px;
+        right: -90px;
+        top: -90px;
+        opacity: 0.45;
+      }
+    }
+
+    .crest-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .crest-img {
+      width: 100%;
+      max-width: 350px;
+      height: auto;
+      display: block;
+      margin-bottom: 18px;
+      filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.75));
+    }
+
+    .kicker {
+      display: inline-block;
+      background: var(--spectra-yellow);
+      color: var(--black-beauty);
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.8px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4.1vw, 3.25rem);
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -0.9px;
+      margin-bottom: 14px;
+      color: var(--sugar-swizzle);
+    }
+
+    p.lead {
+      color: var(--text-secondary);
+      font-size: 15.5px;
+      line-height: 1.6;
+      max-width: 58ch;
+      margin-bottom: 22px;
+    }
+
+    .feature-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      background: var(--abyss-surface);
+      border: 1px solid var(--abyss-border);
+      color: var(--sugar-swizzle);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      padding: 6px 11px;
+      border-radius: 6px;
+    }
+
+    .tag.gold {
+      border-color: rgba(255, 196, 0, 0.5);
+      color: var(--spectra-yellow);
+    }
+
+    .dossier {
+      background: var(--abyss-surface);
+      border: 1px solid var(--abyss-border);
+      border-radius: 14px;
+      padding: 30px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72);
+    }
+
+    .dossier-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--abyss-border);
+    }
+
+    .dossier-title {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--spectra-yellow);
+      letter-spacing: 0.7px;
+    }
+
+    .ver-badge {
+      background: rgba(86, 18, 175, 0.3);
+      border: 1px solid rgba(157, 92, 255, 0.45);
+      color: #E9D5FF;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 99px;
+    }
+
+    .notes {
+      background: var(--black-beauty);
+      border: 1px solid var(--abyss-border);
+      border-radius: 10px;
+      padding: 14px 15px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
       line-height: 1.55;
+      margin-bottom: 20px;
     }
-    .sha {
+
+    .notes strong { color: var(--sugar-swizzle); }
+
+    .sha-line {
       margin-top: 10px;
       padding-top: 9px;
-      border-top: 1px solid #23252A;
-      font-family: Consolas, monospace;
-      font-size: 11px;
-      color: #23A55A;
+      border-top: 1px solid var(--abyss-elevated);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.5px;
+      color: var(--pact-green);
       word-break: break-all;
     }
+
     .btn-stack {
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 12px;
     }
+
     a.dl-btn {
-      display: block;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
       text-align: center;
-      background: #5865F2;
-      color: #fff;
+      background: var(--spectra-yellow);
+      color: var(--black-beauty);
       text-decoration: none;
-      font-weight: 700;
-      font-size: 15.5px;
-      padding: 14px 18px;
+      font-weight: 900;
+      font-size: 15px;
+      padding: 15px 18px;
       border-radius: 10px;
-      transition: background 0.15s, transform 0.1s;
+      transition: background 0.15s ease, transform 0.1s ease;
     }
-    a.dl-btn:hover { background: #4752C4; }
+
+    a.dl-btn:hover { background: var(--spectra-hover); }
     a.dl-btn:active { transform: scale(0.99); }
+
     a.dl-btn.android {
-      background: #23A55A;
+      background: var(--abyss-elevated);
+      color: var(--sugar-swizzle);
+      border: 1px solid var(--pact-green);
     }
+
     a.dl-btn.android:hover {
-      background: #1D8C4C;
+      background: rgba(31, 209, 138, 0.16);
     }
-    .steps {
+
+    .instructions {
       margin-top: 18px;
-      background: rgba(17, 18, 20, 0.65);
-      border-radius: 10px;
-      padding: 13px 15px;
+      padding-top: 15px;
+      border-top: 1px solid var(--abyss-border);
       font-size: 12.5px;
-      color: #949BA4;
-      line-height: 1.6;
+      color: var(--text-muted);
+      line-height: 1.65;
     }
-    .steps strong { color: #F2F3F5; }
+
+    .instructions strong { color: var(--sugar-swizzle); }
+
+    footer.foot {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 16px 20px 24px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <div class="top-bar">
-      <div class="pill">
-        <span id="verLabel">VoxGuild • v0.8.6 (PC + Mobile)</span>
+  <div class="topo-bg"></div>
+  <div class="hypno-rings"></div>
+
+  <header class="nav">
+    <div class="wordmark" aria-label="Ominiosos">
+      <span class="eye"></span>
+      <span>MINIO<span class="gold">20S</span></span>
+    </div>
+    <div class="status-pill">
+      <span id="statusDot" class="dot online"></span>
+      <span id="statusText">Santuários 24/7 Online</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="crest-col">
+      <img class="crest-img" src="/badrolls_logo.png" alt="Brasão dourado BadRolls: Roll For Your Life com o Olho Que Tudo Vê" />
+      <span class="kicker">SOCIEDADE SECRETA OMINIOSOS • EDIÇÃO OFICIAL</span>
+      <h1>Roll For Your Life.</h1>
+      <p class="lead">
+        Santuários privados, voz WebRTC P2P de ultrabaixa latência, câmera, tela, tópicos, enquetes e rolador criptográfico de RPG e Vampiro: A Máscara. Em caso de Falha Crítica (1 natural), o RH Oculto nega qualquer vínculo.
+      </p>
+      <div class="feature-tags">
+        <span class="tag gold">🎲 /roll 1d20 &amp; Fome V5</span>
+        <span class="tag">⚡ Voz P2P Direta</span>
+        <span class="tag">🐭 Soundboard na Call</span>
+        <span class="tag">🧵 Tópicos &amp; Enquetes</span>
       </div>
-      <div class="srv-pill">
-        <span id="statusDot" class="dot"></span>
-        <span id="statusText">CDN Global Online</span>
+    </section>
+
+    <section class="dossier">
+      <div class="dossier-head">
+        <span class="dossier-title">ARQUIVO DE DISTRIBUIÇÃO</span>
+        <span id="verLabel" class="ver-badge">BadRolls v1.0.0</span>
       </div>
-    </div>
 
-    <h1>Baixar VoxGuild (PC &amp; Celular)</h1>
-    <p class="lead">
-      Comunidades, sistema de Amigos (@usuário), salas de voz P2P de ultrabaixa latência, câmera e compartilhamento de tela em tempo real.
-    </p>
+      <div class="notes">
+        <strong>Relatório da Versão <span id="verInline">v1.0.0</span>:</strong><br/>
+        <span id="notesText">
+          Identidade oficial BadRolls (Ominiosos), Bandeja Ritual de Dados RPG e Vampiro V5 (/roll, /vtm, /omen), Chamadas Diretas em DMs, Volume Individual por Participante (0% a 200%), Tópicos, Enquetes, Mensagens Fixadas, Busca Global, Categorias Recolhíveis e Spoilers Confidenciais.
+        </span>
+        <div id="shaLine" class="sha-line">✓ Integridade criptográfica verificada via SHA-256</div>
+      </div>
 
-    <div id="releaseBox" class="box">
-      <strong>Novidades da versão v0.8.6:</strong><br/>
-      Sistema de Amigos (@usuário + Pedir Amizade no perfil), Painel de Efeitos Sonoros na Call (estilo Ratinho + upload do seu áudio .mp3/.wav), Chat Lateral da Call, versão Mobile Android (.apk) e Rota Direta P2P ⚡!
-      <div id="shaLine" class="sha">✓ Pacotes Windows 64-bit e Android verificados via SHA-256</div>
-    </div>
+      <div id="btnContainer" class="btn-stack">
+        <a id="downloadBtn" class="dl-btn" href="/releases/BadRolls-Windows-v1.0.0.zip" download>
+          💻 Baixar BadRolls para Windows PC (.zip)
+        </a>
+        <a id="androidBtn" class="dl-btn android" href="https://github.com/Ominiosos/voxguild/releases/download/v1.0.0/BadRolls-Android-v1.0.0.apk">
+          📱 Baixar BadRolls para Celular Android (.apk)
+        </a>
+      </div>
 
-    <div id="btnContainer" class="btn-stack">
-      <a id="downloadBtn" class="dl-btn" href="/releases/VoxGuild-Windows-v0.8.6.zip" download>
-        💻 Baixar para Windows PC — v0.8.6 (.zip • 21.6 MB)
-      </a>
-      <a id="androidBtn" class="dl-btn android" href="https://github.com/Ominiosos/voxguild/releases/download/v0.8.6/VoxGuild-Android-v0.8.6.apk">
-        📱 Baixar para Celular Android — v0.8.6 (.apk • 83.0 MB)
-      </a>
-    </div>
+      <div class="instructions">
+        <strong>Protocolo de Iniciação:</strong><br/>
+        • <strong>Windows PC:</strong> Extraia o arquivo <strong>.zip</strong> e execute o aplicativo (as próximas edições atualizam automaticamente dentro do próprio cliente).<br/>
+        • <strong>Android:</strong> Abra este endereço no celular, toque no botão <strong>Celular Android (.apk)</strong> e autorize a instalação.<br/>
+        • <strong>Primeiros Passos:</strong> Adicione seus aliados pelo <strong>@iniciado</strong> na aba Amigos ou ingresse com o código <strong>VOXHQ1</strong>.
+      </div>
+    </section>
+  </main>
 
-    <div class="steps">
-      <strong>Como instalar:</strong><br/>
-      • <strong>No PC (Windows):</strong> Baixe o <strong>.zip</strong>, extraia a pasta e abra <strong>voxguild.exe</strong> (ele atualiza sozinho nas próximas versões!).<br/>
-      • <strong>No Celular (Android):</strong> Abra este mesmo site no navegador do celular, toque no botão verde <strong>Baixar para Celular Android (.apk)</strong> e confirme a instalação.<br/>
-      • <strong>Entrar na comunidade:</strong> Use o código de convite <strong>VOXHQ1</strong> ou adicione seus amigos pelo <strong>@usuário</strong> na aba <strong>Amigos</strong>!
-    </div>
-  </div>
+  <footer class="foot">
+    OMINIO20S • 22 ENTIDADES MAIORES E 56 MENORES • ELIXIR + GO WEBRTC + FLUTTER
+  </footer>
 
   <script>
     const CLOUD_API = 'https://voxguild-api.onrender.com';
 
-    // Put Android button on top automatically when opened on an Android phone!
     if (/Android/i.test(navigator.userAgent || '')) {
       const container = document.getElementById('btnContainer');
       const androidBtn = document.getElementById('androidBtn');
@@ -180,16 +430,21 @@
         if (!r.ok) return;
         const m = await r.json();
         if (m && m.version) {
-          document.getElementById('verLabel').textContent = 'VoxGuild • v' + m.version + ' (PC + Mobile)';
-          const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '21.6 MB';
+          document.getElementById('verLabel').textContent = 'BadRolls v' + m.version;
+          document.getElementById('verInline').textContent = 'v' + m.version;
+          if (m.releaseNotes) {
+            document.getElementById('notesText').textContent = m.releaseNotes;
+          }
+          const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '';
           const btn = document.getElementById('downloadBtn');
           btn.href = '/releases/' + m.filename;
-          btn.textContent = '💻 Baixar para Windows PC — v' + m.version + ' (.zip • ' + mb + ')';
+          btn.textContent = '💻 Baixar BadRolls v' + m.version + ' para Windows PC (.zip' + (mb ? ' • ' + mb : '') + ')';
+
           if (m.androidUrl) {
             const abtn = document.getElementById('androidBtn');
             const amb = m.androidSizeBytes ? ' • ' + (m.androidSizeBytes / 1048576).toFixed(1) + ' MB' : '';
             abtn.href = m.androidUrl;
-            abtn.textContent = '📱 Baixar para Celular Android — v' + m.version + ' (.apk' + amb + ')';
+            abtn.textContent = '📱 Baixar BadRolls v' + m.version + ' para Android (.apk' + amb + ')';
           }
           if (m.sha256) {
             document.getElementById('shaLine').textContent = '✓ SHA-256 PC: ' + m.sha256;
@@ -205,12 +460,12 @@
         const res = await fetch(CLOUD_API + '/api/health', { mode: 'cors' });
         if (res.ok) {
           dot.classList.add('online');
-          txt.textContent = 'Servidor & CDN Online';
+          txt.textContent = 'Santuários & Voz 24/7 Online';
           return;
         }
       } catch (_) {}
       dot.classList.add('online');
-      txt.textContent = 'Download CDN 24/7 Ativo';
+      txt.textContent = 'Portal CDN 24/7 Ativo';
     }
 
     loadManifest();

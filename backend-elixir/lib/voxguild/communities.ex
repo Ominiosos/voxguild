@@ -52,8 +52,10 @@ defmodule VoxGuild.Communities do
   def create_server(%User{} = owner, attrs) do
     name = (attrs["name"] || "") |> String.trim()
     initials = derive_initials(attrs["icon_initials"] || attrs["iconInitials"], name)
-    color = attrs["accent_color"] || attrs["accentColor"] || "#5865F2"
+    color = attrs["accent_color"] || attrs["accentColor"] || "#FFC400"
     invite = (attrs["invite_code"] || attrs["inviteCode"] || generate_invite_code()) |> String.upcase()
+    icon_url = attrs["icon_url"] || attrs["iconUrl"]
+    banner_url = attrs["banner_url"] || attrs["bannerUrl"]
 
     Repo.transaction(fn ->
       {:ok, server} =
@@ -64,6 +66,8 @@ defmodule VoxGuild.Communities do
           icon_initials: initials,
           accent_color: color,
           invite_code: invite,
+          icon_url: icon_url,
+          banner_url: banner_url,
           owner_id: owner.id
         })
         |> Repo.insert()
@@ -73,8 +77,8 @@ defmodule VoxGuild.Communities do
         %ServerRole{}
         |> ServerRole.changeset(%{
           server_id: server.id,
-          name: "Fundador",
-          color_hex: "#F0B232",
+          name: "Grão-Mestre",
+          color_hex: "#FFC400",
           priority: 100,
           can_manage_channels: true,
           can_manage_roles: true,
@@ -89,8 +93,8 @@ defmodule VoxGuild.Communities do
         %ServerRole{}
         |> ServerRole.changeset(%{
           server_id: server.id,
-          name: "Moderador",
-          color_hex: "#23A55A",
+          name: "Inquisidor",
+          color_hex: "#5612AF",
           priority: 50,
           can_manage_channels: true,
           can_manage_roles: false,
@@ -105,8 +109,8 @@ defmodule VoxGuild.Communities do
         %ServerRole{}
         |> ServerRole.changeset(%{
           server_id: server.id,
-          name: "Membro",
-          color_hex: "#949BA4",
+          name: "Iniciado",
+          color_hex: "#B8C3D9",
           priority: 10,
           default_role: true
         })
@@ -123,14 +127,14 @@ defmodule VoxGuild.Communities do
         |> Repo.insert()
         |> unwrap_or_rollback()
 
-      # Default starter channels when created via user UI
       unless attrs["skip_default_channels"] do
         %Channel{}
         |> Channel.changeset(%{
           server_id: server.id,
-          name: "geral",
+          name: "altar-geral",
           type: "TEXT",
-          topic: "Conversas gerais de #{server.name}",
+          category: "CÂMARAS DE TEXTO",
+          topic: "Conspirações abertas e comunicados do santuário #{server.name}",
           position: 0,
           created_by: owner.id
         })
@@ -139,10 +143,23 @@ defmodule VoxGuild.Communities do
         %Channel{}
         |> Channel.changeset(%{
           server_id: server.id,
-          name: "Voz Geral",
-          type: "VOICE",
-          topic: "Sala de voz ao vivo com PTT",
+          name: "mesa-de-dados",
+          type: "TEXT",
+          category: "CÂMARAS DE TEXTO",
+          topic: "Use /roll 1d20+4, /vtm 6 2 ou /omen para testar sua sorte",
           position: 1,
+          created_by: owner.id
+        })
+        |> Repo.insert!()
+
+        %Channel{}
+        |> Channel.changeset(%{
+          server_id: server.id,
+          name: "Cripta de Voz",
+          type: "VOICE",
+          category: "RITUAIS DE VOZ",
+          topic: "Sussurros à meia-noite com áudio P2P direto",
+          position: 2,
           created_by: owner.id
         })
         |> Repo.insert!()
@@ -150,6 +167,87 @@ defmodule VoxGuild.Communities do
 
       server
     end)
+  end
+
+  def update_server(%User{} = user, server_id, attrs) do
+    with %Server{} = server <- Repo.get(Server, server_id),
+         true <- has_permission?(server, user.id, :can_manage_channels) do
+      name =
+        if Map.has_key?(attrs, "name"),
+          do: String.trim(to_string(attrs["name"] || server.name)),
+          else: server.name
+
+      initials =
+        cond do
+          Map.has_key?(attrs, "iconInitials") or Map.has_key?(attrs, "icon_initials") ->
+            derive_initials(attrs["iconInitials"] || attrs["icon_initials"], name)
+
+          name != server.name ->
+            derive_initials("", name)
+
+          true ->
+            server.icon_initials
+        end
+
+      changes = %{
+        name: name,
+        icon_initials: initials,
+        description: Map.get(attrs, "description", server.description),
+        accent_color: attrs["accentColor"] || attrs["accent_color"] || server.accent_color
+      }
+
+      changes =
+        cond do
+          Map.has_key?(attrs, "iconUrl") -> Map.put(changes, :icon_url, attrs["iconUrl"])
+          Map.has_key?(attrs, "icon_url") -> Map.put(changes, :icon_url, attrs["icon_url"])
+          true -> changes
+        end
+
+      changes =
+        cond do
+          Map.has_key?(attrs, "bannerUrl") -> Map.put(changes, :banner_url, attrs["bannerUrl"])
+          Map.has_key?(attrs, "banner_url") -> Map.put(changes, :banner_url, attrs["banner_url"])
+          true -> changes
+        end
+
+      with {:ok, updated} <- server |> Server.update_changeset(changes) |> Repo.update() do
+        count = Repo.aggregate(from(m in ServerMember, where: m.server_id == ^updated.id), :count, :id)
+        payload = Server.to_json(updated, count)
+        broadcast_server(server_id, "server_updated", payload)
+        {:ok, payload}
+      end
+    else
+      nil -> {:error, :not_found}
+      false -> {:error, :forbidden}
+    end
+  end
+
+  def leave_server(%User{} = user, server_id) do
+    with %Server{} = server <- Repo.get(Server, server_id),
+         %ServerMember{} = member <- get_member(server_id, user.id) do
+      if server.owner_id == user.id do
+        {:error, :owner_cannot_leave}
+      else
+        with {:ok, _} <- Repo.delete(member) do
+          broadcast_server(server_id, "member_kicked", %{serverId: server_id, userId: user.id})
+          :ok
+        end
+      end
+    else
+      nil -> {:error, :not_found}
+    end
+  end
+
+  def delete_server(%User{} = user, server_id) do
+    with %Server{} = server <- Repo.get(Server, server_id),
+         true <- server.owner_id == user.id,
+         {:ok, _} <- Repo.delete(server) do
+      broadcast_server(server_id, "server_deleted", %{serverId: server_id})
+      :ok
+    else
+      nil -> {:error, :not_found}
+      false -> {:error, :forbidden}
+    end
   end
 
   def join_by_invite(%User{} = user, code) when is_binary(code) do
@@ -203,13 +301,19 @@ defmodule VoxGuild.Communities do
       next_pos =
         Repo.aggregate(from(c in Channel, where: c.server_id == ^server_id), :count, :id)
 
+      type = (attrs["type"] || "TEXT") |> to_string() |> String.upcase() |> String.trim()
+      default_cat = if type == "VOICE", do: "RITUAIS DE VOZ", else: "CÂMARAS DE TEXTO"
+      raw_cat = to_string(attrs["category"] || "") |> String.trim()
+
       changeset =
         %Channel{}
         |> Channel.changeset(%{
           server_id: server_id,
           name: attrs["name"],
-          type: attrs["type"] || "TEXT",
+          type: type,
           topic: attrs["topic"],
+          category: if(raw_cat != "", do: raw_cat, else: default_cat),
+          slowmode_seconds: parse_priority(attrs["slowmodeSeconds"] || attrs["slowmode_seconds"], 0),
           position: next_pos,
           created_by: user.id
         })
@@ -217,6 +321,57 @@ defmodule VoxGuild.Communities do
       with {:ok, channel} <- Repo.insert(changeset) do
         broadcast_server(server_id, "channel_created", Channel.to_json(channel))
         {:ok, channel}
+      end
+    else
+      nil -> {:error, :not_found}
+      false -> {:error, :forbidden}
+    end
+  end
+
+  def update_channel(%User{} = user, channel_id, attrs) do
+    with %Channel{} = channel <- Repo.get(Channel, channel_id),
+         %Server{} = server <- Repo.get(Server, channel.server_id),
+         true <- has_permission?(server, user.id, :can_manage_channels) do
+      changes = %{
+        name: Map.get(attrs, "name", channel.name),
+        topic: Map.get(attrs, "topic", channel.topic),
+        category: Map.get(attrs, "category", channel.category),
+        slowmode_seconds:
+          parse_priority(
+            attrs["slowmodeSeconds"] || attrs["slowmode_seconds"],
+            channel.slowmode_seconds || 0
+          ),
+        position: parse_priority(attrs["position"], channel.position || 0)
+      }
+
+      with {:ok, updated} <- channel |> Channel.update_changeset(changes) |> Repo.update() do
+        payload = Channel.to_json(updated)
+        broadcast_server(server.id, "channel_updated", payload)
+        {:ok, updated}
+      end
+    else
+      nil -> {:error, :not_found}
+      false -> {:error, :forbidden}
+    end
+  end
+
+  def delete_channel(%User{} = user, channel_id) do
+    with %Channel{} = channel <- Repo.get(Channel, channel_id),
+         %Server{} = server <- Repo.get(Server, channel.server_id),
+         true <- has_permission?(server, user.id, :can_manage_channels) do
+      count = Repo.aggregate(from(c in Channel, where: c.server_id == ^server.id), :count, :id)
+
+      if count <= 1 do
+        {:error, :cannot_delete_last_channel}
+      else
+        with {:ok, _} <- Repo.delete(channel) do
+          broadcast_server(server.id, "channel_deleted", %{
+            id: channel_id,
+            serverId: server.id
+          })
+
+          :ok
+        end
       end
     else
       nil -> {:error, :not_found}
@@ -238,8 +393,6 @@ defmodule VoxGuild.Communities do
       actor_prio = actor_priority(server, user.id)
       req_prio = parse_priority(attrs["priority"], 20)
 
-      # Non-owners cannot create a role equal to or higher than their own priority
-      # nor escalate permissions they do not possess themselves.
       if not is_owner and req_prio >= actor_prio do
         {:error, :forbidden}
       else
@@ -248,7 +401,7 @@ defmodule VoxGuild.Communities do
           |> ServerRole.changeset(%{
             server_id: server_id,
             name: attrs["name"],
-            color_hex: attrs["color_hex"] || attrs["colorHex"] || "#5865F2",
+            color_hex: attrs["color_hex"] || attrs["colorHex"] || "#FFC400",
             priority: req_prio,
             can_manage_channels:
               truthy?(attrs["can_manage_channels"] || attrs["canManageChannels"]) and
@@ -315,6 +468,7 @@ defmodule VoxGuild.Communities do
     with %Server{} = server <- Repo.get(Server, server_id),
          %ServerMember{} = member <- get_member(server_id, user.id) do
       normalized = %{}
+
       normalized =
         if Map.has_key?(attrs, "nickname"),
           do: Map.put(normalized, :nickname, attrs["nickname"]),
@@ -426,7 +580,6 @@ defmodule VoxGuild.Communities do
 
   defp evict_kicked_user_realtime(server_id, target_user_id) do
     if Process.whereis(VoxGuild.PubSub) do
-      # Force Phoenix socket reconnect so revoked server/channel topics cannot be rejoined
       VoxGuildWeb.Endpoint.broadcast("user_socket:#{target_user_id}", "disconnect", %{})
     end
 
@@ -494,7 +647,7 @@ defmodule VoxGuild.Communities do
       |> Enum.take(2)
       |> Enum.map_join("", &String.first/1)
       |> case do
-        "" -> "VG"
+        "" -> "BR"
         s -> String.upcase(s)
       end
     end

@@ -11,6 +11,7 @@ Thumbs.db
 .idea/
 .antigravity/
 .netlify/
+netlify-site/.netlify/
 .vscode/settings.json
 
 # Elixir / Phoenix

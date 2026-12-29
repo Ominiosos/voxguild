@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/voice_service.dart';
 import '../state/app_controller.dart';
 import 'audio_settings_dialog.dart';
+import 'badrolls_features.dart';
 import 'chat_view.dart';
 import 'common_widgets.dart';
 import 'friends_view.dart';
@@ -283,7 +284,7 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           foregroundColor:
-                              c.voiceSideChatOpen ? Colors.white : VoxColors.textPrimary,
+                              c.voiceSideChatOpen ? VoxColors.onAccent : VoxColors.textPrimary,
                           backgroundColor: c.voiceSideChatOpen
                               ? VoxColors.blurple
                               : VoxColors.graphiteElevated,
@@ -291,7 +292,9 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                         ),
                         onPressed: c.toggleVoiceSideChat,
                         icon: Icon(
-                          c.voiceSideChatOpen ? Icons.forum_rounded : Icons.chat_bubble_outline_rounded,
+                          c.voiceSideChatOpen
+                              ? Icons.forum_rounded
+                              : Icons.chat_bubble_outline_rounded,
                           size: 15,
                         ),
                         label: Text(
@@ -606,6 +609,16 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     },
                   ),
                   _VoiceDockBtn(
+                    icon: Icons.casino_rounded,
+                    label: 'Dados RPG 🎲',
+                    onTap: () {
+                      if (!c.voiceSideChatOpen) {
+                        c.toggleVoiceSideChat();
+                      }
+                      showBadRollsDiceTrayDialog(context, c, forVoiceSideChat: true);
+                    },
+                  ),
+                  _VoiceDockBtn(
                     icon: Icons.campaign_rounded,
                     label: 'Efeitos 🐭',
                     activeAccent: c.activeSoundboardEvent != null,
@@ -875,7 +888,18 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                           padding: const EdgeInsets.only(right: 10),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(10),
-                            onTap: () => openVoiceParticipantProfile(context, c, p),
+                            onTap: () => showPeerVolumeDialog(
+                              context,
+                              c,
+                              p,
+                              () => openVoiceParticipantProfile(context, c, p),
+                            ),
+                            onSecondaryTap: () => showPeerVolumeDialog(
+                              context,
+                              c,
+                              p,
+                              () => openVoiceParticipantProfile(context, c, p),
+                            ),
                             child: Container(
                               width: 140,
                             decoration: BoxDecoration(
@@ -960,9 +984,22 @@ class _VoiceStageViewState extends State<VoiceStageView> {
         final isPlayingSb = c.activeSoundboardEvent?.userId == p.userId;
         final camRenderer = _cameraRendererFor(c, p.userId);
 
+        final peerVolPct = (c.peerVolume(p.userId) * 100).round();
+
         return InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => openVoiceParticipantProfile(context, c, p),
+          onTap: () => showPeerVolumeDialog(
+            context,
+            c,
+            p,
+            () => openVoiceParticipantProfile(context, c, p),
+          ),
+          onSecondaryTap: () => showPeerVolumeDialog(
+            context,
+            c,
+            p,
+            () => openVoiceParticipantProfile(context, c, p),
+          ),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             decoration: BoxDecoration(
@@ -1053,6 +1090,18 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                                   color: VoxColors.emerald,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            if (p.userId != c.currentUser?.id && peerVolPct != 100) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                '🔊 $peerVolPct%',
+                                style: const TextStyle(
+                                  color: VoxColors.ominiososGold,
+                                  fontSize: 10.5,
+                                  fontFamily: 'JetBrainsMono',
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],

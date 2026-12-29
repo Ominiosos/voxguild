@@ -110,7 +110,10 @@ defmodule VoxGuild.Security do
 
   @spec valid_media_filename?(String.t()) :: boolean()
   def valid_media_filename?(name) when is_binary(name) do
-    Regex.match?(~r/^[0-9a-fA-F-]{36}\.(png|jpg|jpeg|webp|gif)$/, name)
+    Regex.match?(
+      ~r/^[0-9a-fA-F-]{36}\.(png|jpg|jpeg|webp|gif|pdf|zip|mp3|wav|txt|json|md)$/,
+      name
+    )
   end
 
   def valid_media_filename?(_), do: false

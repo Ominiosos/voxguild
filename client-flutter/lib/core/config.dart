@@ -3,8 +3,12 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VoxConfig {
-  static const String appVersion = '0.8.6';
-  static const int appBuildNumber = 15;
+  static const String appName = 'BadRolls';
+  static const String appTagline = 'Roll For Your Life';
+  static const String companyName = 'Ominiosos';
+  static const String appVersion = '1.0.0';
+  static const int appBuildNumber = 16;
+  static const String publicDownloadPortalUrl = 'https://voxguild-ominiosos.netlify.app';
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
@@ -27,10 +31,6 @@ class VoxConfig {
     return '$wsScheme://${uri.host}$portPart/socket/websocket';
   }
 
-  /// Loads server URL priority:
-  /// 1. User-saved URL in SharedPreferences
-  /// 2. Bundled server_config.json next to executable (for pre-configured friend builds)
-  /// 3. Compile-time --dart-define / localhost:4000 fallback
   static Future<void> loadRuntimeConfig() async {
     try {
       final exeDir = File(Platform.resolvedExecutable).parent;

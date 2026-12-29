@@ -4,13 +4,15 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/voice_service.dart';
 import '../state/app_controller.dart';
+import 'account_dialogs.dart';
+import 'audio_settings_dialog.dart';
+import 'badrolls_features.dart';
 import 'chat_view.dart';
 import 'common_widgets.dart';
 import 'dialogs.dart';
-import 'account_dialogs.dart';
-import 'audio_settings_dialog.dart';
 import 'friends_view.dart';
 import 'nettest_dialog.dart';
+import 'ominiosos_branding.dart';
 import 'user_settings_dialog.dart';
 import 'voice_view.dart';
 
@@ -28,6 +30,8 @@ class HomeShell extends StatelessWidget {
     final serverRail = _buildServerRail(context);
     final mainStage = Column(
       children: [
+        if (controller.incomingDmCall != null)
+          _IncomingDmCallBanner(controller: controller),
         if (controller.availableUpdate?.isNewerThanCurrent == true)
           _UpdateReadyBanner(controller: controller),
         if (controller.activeAlert != null) _GlobalAlertBar(controller: controller),
@@ -42,22 +46,22 @@ class HomeShell extends StatelessWidget {
           title: Text(
             controller.activeSection == ActiveSection.dms
                 ? (controller.viewingFriendsHub
-                    ? 'Amigos'
+                    ? 'Círculo de Pactos'
                     : (controller.selectedDm?.peer.displayName ?? 'Mensagens Diretas'))
-                : (controller.selectedServer?.name ?? 'VoxGuild'),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                : (controller.selectedServer?.name ?? 'BadRolls'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           actions: [
             Stack(
               clipBehavior: Clip.none,
               children: [
                 IconButton(
-                  tooltip: 'Amigos',
+                  tooltip: 'Amigos & Pactos',
                   icon: Icon(
                     Icons.people_alt_rounded,
                     color: controller.activeSection == ActiveSection.dms &&
                             controller.viewingFriendsHub
-                        ? VoxColors.emerald
+                        ? VoxColors.ominiososGold
                         : null,
                   ),
                   onPressed: () => controller.openFriendsHub(),
@@ -88,15 +92,15 @@ class HomeShell extends StatelessWidget {
                 controller.selectedServer != null) ...[
               Builder(
                 builder: (innerCtx) => IconButton(
-                  tooltip: 'Membros do Servidor',
+                  tooltip: 'Iniciados do Santuário',
                   icon: const Icon(Icons.group_outlined),
                   onPressed: () => Scaffold.of(innerCtx).openEndDrawer(),
                 ),
               ),
               IconButton(
-                tooltip: 'Cargos & Convite',
-                icon: const Icon(Icons.shield_outlined),
-                onPressed: () => showRolesModerationDialog(context, controller),
+                tooltip: 'Configurações do Santuário',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => showServerSettingsDialog(context, controller),
               ),
             ],
             IconButton(
@@ -111,7 +115,7 @@ class HomeShell extends StatelessWidget {
           ],
         ),
         drawer: Drawer(
-          width: 320,
+          width: 326,
           backgroundColor: VoxColors.graphiteSidebar,
           child: SafeArea(
             child: Row(
@@ -138,9 +142,9 @@ class HomeShell extends StatelessWidget {
       body: Row(
         children: [
           serverRail,
-          SizedBox(width: 248, child: sidebar),
+          SizedBox(width: 256, child: sidebar),
           Expanded(child: mainStage),
-          if (showMembersRail) SizedBox(width: 228, child: _buildMembersRail(context)),
+          if (showMembersRail) SizedBox(width: 232, child: _buildMembersRail(context)),
         ],
       ),
     );
@@ -149,8 +153,11 @@ class HomeShell extends StatelessWidget {
   Widget _buildServerRail(BuildContext context) {
     final c = controller;
     return Container(
-      width: 68,
-      color: VoxColors.graphiteDeepest,
+      width: 72,
+      decoration: BoxDecoration(
+        color: VoxColors.graphiteDeepest,
+        border: Border(right: BorderSide(color: VoxColors.graphiteBorder)),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         children: [
@@ -158,15 +165,15 @@ class HomeShell extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               ServerRailTile(
-                label: 'DM',
-                tooltip: 'Amigos e Mensagens Diretas',
-                icon: Icons.people_alt_rounded,
+                label: 'BR',
+                tooltip: 'BadRolls • Amigos e Mensagens Diretas',
+                assetImagePath: 'assets/images/badrolls_logo.png',
                 selected: c.activeSection == ActiveSection.dms,
                 onTap: c.openDmSection,
               ),
               if (c.pendingFriendsCount > 0)
                 Positioned(
-                  right: 4,
+                  right: 6,
                   bottom: 0,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
@@ -188,7 +195,7 @@ class HomeShell extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             child: Divider(height: 1, color: VoxColors.graphiteBorder),
           ),
           Expanded(
@@ -201,6 +208,7 @@ class HomeShell extends StatelessWidget {
                   label: s.iconInitials,
                   tooltip: s.name,
                   colorHex: s.accentColor,
+                  imageUrl: s.iconUrl,
                   selected: c.activeSection == ActiveSection.server && c.selectedServer?.id == s.id,
                   onTap: () => c.selectServer(s),
                 );
@@ -210,17 +218,17 @@ class HomeShell extends StatelessWidget {
           const SizedBox(height: 8),
           ServerRailTile(
             label: '+',
-            tooltip: 'Criar servidor',
+            tooltip: 'Fundar novo Santuário',
             icon: Icons.add_rounded,
             selected: false,
-            colorHex: '#23A55A',
+            colorHex: '#FFC400',
             onTap: () => showCreateServerDialog(context, c),
           ),
           const SizedBox(height: 6),
           ServerRailTile(
             label: 'IN',
-            tooltip: 'Entrar por convite',
-            icon: Icons.explore_rounded,
+            tooltip: 'Ingressar com código de convite',
+            icon: Icons.vpn_key_outlined,
             selected: false,
             onTap: () => showJoinInviteDialog(context, c),
           ),
@@ -232,102 +240,33 @@ class HomeShell extends StatelessWidget {
   Widget _buildSidebar(BuildContext context, {bool closeDrawerOnTap = false}) {
     final c = controller;
     final me = c.currentUser;
+    final canManageCh = c.myMembership?.canManageChannels == true ||
+        c.selectedServer?.ownerId == me?.id;
 
     return Container(
-      color: VoxColors.graphiteSidebar,
+      decoration: BoxDecoration(
+        color: VoxColors.graphiteSidebar,
+        border: Border(right: BorderSide(color: VoxColors.graphiteBorder)),
+      ),
       child: Column(
         children: [
-          // Header
+          // Header (with optional Server Banner!)
           if (c.activeSection == ActiveSection.server && c.selectedServer != null)
-            Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: VoxColors.graphiteDeepest)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            c.selectedServer!.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: VoxColors.blurpleTint,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'v${VoxConfig.appVersion}',
-                            style: TextStyle(
-                              color: VoxColors.blurple,
-                              fontSize: 9,
-                              fontFamily: 'JetBrainsMono',
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (c.isStreamerModeActive) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: VoxColors.crimsonSoft,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'LIVE',
-                              style: TextStyle(
-                                color: VoxColors.crimson,
-                                fontSize: 8.5,
-                                fontFamily: 'JetBrainsMono',
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cargos & Convite',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.shield_outlined, size: 18, color: VoxColors.textSecondary),
-                    onPressed: () => showRolesModerationDialog(context, c),
-                  ),
-                  if (c.myMembership?.canManageChannels == true)
-                    IconButton(
-                      tooltip: 'Criar canal',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.add_rounded, size: 18, color: VoxColors.textSecondary),
-                      onPressed: () => showCreateChannelDialog(context, c),
-                    ),
-                ],
-              ),
-            )
+            _buildServerSidebarHeader(context, c, canManageCh)
           else
             Container(
               height: 52,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: VoxColors.graphiteDeepest)),
+                border: Border(bottom: BorderSide(color: VoxColors.graphiteBorder)),
               ),
               child: Row(
                 children: [
                   const Expanded(
-                    child: Text('Mensagens Diretas',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                    child: OminiososWordmark(fontSize: 13.5),
                   ),
                   IconButton(
-                    tooltip: 'Nova DM',
+                    tooltip: 'Nova Mensagem Direta',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.add_comment_outlined,
                         size: 18, color: VoxColors.textSecondary),
@@ -337,7 +276,7 @@ class HomeShell extends StatelessWidget {
               ),
             ),
 
-          // Body
+          // Sidebar Body
           Expanded(
             child: c.activeSection == ActiveSection.dms
                 ? ListView(
@@ -348,10 +287,22 @@ class HomeShell extends StatelessWidget {
                         selected: c.viewingFriendsHub,
                         selectedTileColor: VoxColors.graphiteElevated,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        leading: const Icon(Icons.people_alt_rounded, size: 20),
-                        title: const Text(
-                          'Amigos',
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                        leading: Icon(
+                          Icons.people_alt_rounded,
+                          size: 20,
+                          color: c.viewingFriendsHub
+                              ? VoxColors.ominiososGold
+                              : VoxColors.textSecondary,
+                        ),
+                        title: Text(
+                          'Amigos & Pactos',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.viewingFriendsHub
+                                ? VoxColors.textPrimary
+                                : VoxColors.textSecondary,
+                          ),
                         ),
                         trailing: c.pendingFriendsCount > 0
                             ? Container(
@@ -375,8 +326,8 @@ class HomeShell extends StatelessWidget {
                           if (closeDrawerOnTap) Navigator.pop(context);
                         },
                       ),
-                      const SizedBox(height: 8),
-                      const _SectionLabel('MENSAGENS DIRETAS'),
+                      const SizedBox(height: 10),
+                      const _SectionLabel('SUSSURROS DIRETOS'),
                       ...c.dmThreads.map((t) {
                         final selected = !c.viewingFriendsHub && c.selectedDm?.id == t.id;
                         return ListTile(
@@ -392,14 +343,18 @@ class HomeShell extends StatelessWidget {
                             size: 32,
                             status: t.peer.status,
                           ),
-                          title: Text(t.peer.displayName,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          title: Text(
+                            t.peer.displayName,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
                           subtitle: t.lastMessagePreview.isNotEmpty
-                              ? Text(t.lastMessagePreview,
+                              ? Text(
+                                  t.lastMessagePreview,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style:
-                                      const TextStyle(fontSize: 11, color: VoxColors.textMuted))
+                                  style: const TextStyle(
+                                      fontSize: 11, color: VoxColors.textMuted),
+                                )
                               : null,
                           onTap: () {
                             c.selectDmThread(t);
@@ -412,172 +367,19 @@ class HomeShell extends StatelessWidget {
                 : c.selectedServer == null
                     ? const Center(
                         child: Padding(
-                          padding: EdgeInsets.all(16),
+                          padding: EdgeInsets.all(18),
                           child: Text(
-                            'Crie ou entre em um servidor na barra à esquerda.',
+                            'Funde um Santuário ou use um código secreto na coluna à esquerda.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: VoxColors.textMuted, fontSize: 12),
                           ),
                         ),
                       )
-                    : ListView(
-                        padding: const EdgeInsets.all(8),
-                        children: [
-                          const _SectionLabel('CANAIS DE TEXTO'),
-                          ...c.textChannels.map((ch) {
-                            final selected = !c.viewingVoiceStage && c.selectedChannel?.id == ch.id;
-                            return _ChannelRow(
-                              icon: Icons.tag_rounded,
-                              label: ch.name,
-                              selected: selected,
-                              onTap: () {
-                                c.selectChannel(ch);
-                                if (closeDrawerOnTap) Navigator.pop(context);
-                              },
-                            );
-                          }),
-                          const SizedBox(height: 12),
-                          const _SectionLabel('CANAIS DE VOZ'),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                if (closeDrawerOnTap) Navigator.pop(context);
-                                showNetworkBotTestDialog(context, c);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: VoxColors.emeraldSoft,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: VoxColors.emerald.withValues(alpha: 0.45),
-                                  ),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.smart_toy_outlined,
-                                        size: 17, color: VoxColors.emerald),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'Testar Internet & Voz (Robôs)',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: VoxColors.emerald,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          ...c.voiceChannels.map((ch) {
-                            final active = c.activeVoiceChannel?.id == ch.id;
-                            final hasError = active && c.voiceState == VoiceConnectionState.error;
-                            final roomPeers = active
-                                ? c.voiceParticipants
-                                : (c.voiceRoomsByChannel[ch.id] ?? const []);
-                            return Column(
-                              children: [
-                                _ChannelRow(
-                                  icon: hasError
-                                      ? Icons.error_outline_rounded
-                                      : Icons.volume_up_rounded,
-                                  label: ch.name,
-                                  selected: active && c.viewingVoiceStage,
-                                  activeGreen: active && !hasError,
-                                  activeDanger: hasError,
-                                  onTap: () {
-                                    c.selectChannel(ch);
-                                    if (closeDrawerOnTap) Navigator.pop(context);
-                                  },
-                                ),
-                                ...roomPeers.map(
-                                  (rawPeer) {
-                                    final p = c.resolveVoiceParticipant(rawPeer);
-                                    return InkWell(
-                                      borderRadius: BorderRadius.circular(6),
-                                      onTap: () => openVoiceParticipantProfile(context, c, p),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                            left: 28, right: 4, top: 3, bottom: 3),
-                                        child: Row(
-                                          children: [
-                                            AvatarWithStatus(
-                                              name: p.displayName,
-                                              colorHex: p.avatarColor,
-                                              photoUrl: p.photoUrl,
-                                              avatarFrame: p.avatarFrame,
-                                              size: 22,
-                                              speaking: !hasError && p.speaking && !p.muted,
-                                            ),
-                                            const SizedBox(width: 7),
-                                            Expanded(
-                                              child: Text(
-                                                p.displayName,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: p.speaking && !p.muted
-                                                      ? VoxColors.textPrimary
-                                                      : VoxColors.textSecondary,
-                                                  fontWeight: p.speaking && !p.muted
-                                                      ? FontWeight.w600
-                                                      : FontWeight.w400,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                            if (p.screenSharing)
-                                              Container(
-                                                margin: const EdgeInsets.only(right: 4),
-                                                padding: const EdgeInsets.symmetric(
-                                                    horizontal: 5, vertical: 1),
-                                                decoration: BoxDecoration(
-                                                  color: VoxColors.crimson,
-                                                  borderRadius: BorderRadius.circular(4),
-                                                ),
-                                                child: const Text(
-                                                  'AO VIVO',
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 8,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                            if (p.cameraOn)
-                                              const Padding(
-                                                padding: EdgeInsets.only(right: 4),
-                                                child: Icon(Icons.videocam_rounded,
-                                                    size: 13, color: VoxColors.emerald),
-                                              ),
-                                            if (p.muted)
-                                              const Icon(Icons.mic_off_rounded,
-                                                  size: 13, color: VoxColors.crimson),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            );
-                          }),
-                        ],
-                      ),
+                    : _buildCategorizedChannelsList(context, c, canManageCh, closeDrawerOnTap),
           ),
 
-          // Active Voice Mini-bar with real connection state color
           if (c.activeVoiceChannel != null) _VoiceMiniBar(controller: c),
 
-          // Bottom User Profile Bar
           if (me != null)
             Container(
               height: 60,
@@ -615,8 +417,8 @@ class HomeShell extends StatelessWidget {
                                     me.displayName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style:
-                                        const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                    style: const TextStyle(
+                                        fontSize: 13, fontWeight: FontWeight.w700),
                                   ),
                                   Text(
                                     me.formattedStatusLine,
@@ -634,14 +436,14 @@ class HomeShell extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Testar Conexão & Sala com Robôs (5s)',
+                    tooltip: 'Auditoria de Rede & Robôs (5s)',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.network_check_rounded,
                         size: 18, color: VoxColors.emerald),
                     onPressed: () => showNetworkBotTestDialog(context, c),
                   ),
                   IconButton(
-                    tooltip: 'Configurar Microfone & Áudio',
+                    tooltip: 'Microfone & Áudio',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.mic_none_rounded,
                         size: 18, color: VoxColors.textSecondary),
@@ -666,11 +468,364 @@ class HomeShell extends StatelessWidget {
     );
   }
 
+  Widget _buildServerSidebarHeader(BuildContext context, AppController c, bool canManageCh) {
+    final srv = c.selectedServer!;
+    final bannerUrl = VoxConfig.resolveMediaUrl(srv.bannerUrl);
+    final hasBanner = bannerUrl.isNotEmpty;
+
+    return Container(
+      height: hasBanner ? 84 : 52,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: VoxColors.graphiteBorder)),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasBanner) ...[
+            Image.network(
+              bannerUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.45),
+                    VoxColors.graphiteSidebar.withValues(alpha: 0.92),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: hasBanner ? Alignment.bottomCenter : Alignment.center,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: hasBanner ? 8 : 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => showServerSettingsDialog(context, c),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                srv.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: VoxColors.blurpleTint,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'v${VoxConfig.appVersion}',
+                                style: TextStyle(
+                                  color: VoxColors.blurple,
+                                  fontSize: 9,
+                                  fontFamily: 'JetBrainsMono',
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (c.isStreamerModeActive) ...[
+                              const SizedBox(width: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: VoxColors.crimsonSoft,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'LIVE',
+                                  style: TextStyle(
+                                    color: VoxColors.crimson,
+                                    fontSize: 8.5,
+                                    fontFamily: 'JetBrainsMono',
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cargos & Inquisição',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.shield_outlined,
+                          size: 17, color: VoxColors.textSecondary),
+                      onPressed: () => showRolesModerationDialog(context, c),
+                    ),
+                    IconButton(
+                      tooltip: 'Configurações do Santuário',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.tune_rounded,
+                          size: 17, color: VoxColors.textSecondary),
+                      onPressed: () => showServerSettingsDialog(context, c),
+                    ),
+                    if (canManageCh)
+                      IconButton(
+                        tooltip: 'Criar Câmara',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.add_rounded,
+                            size: 18, color: VoxColors.ominiososGold),
+                        onPressed: () => showCreateChannelDialog(context, c),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategorizedChannelsList(
+    BuildContext context,
+    AppController c,
+    bool canManageCh,
+    bool closeDrawerOnTap,
+  ) {
+    final grouped = c.channelsByCategory;
+
+    return ListView(
+      padding: const EdgeInsets.all(8),
+      children: [
+        // Diagnostic Bot Room Quick Button
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              if (closeDrawerOnTap) Navigator.pop(context);
+              showNetworkBotTestDialog(context, c);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: VoxColors.graphiteDeepest,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: VoxColors.ominiososGold.withValues(alpha: 0.40)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.radar_rounded, size: 16, color: VoxColors.ominiososGold),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Testar Rede & Voz (3 Robôs)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: VoxColors.ominiososGold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        ...grouped.entries.map((entry) {
+          final catName = entry.key;
+          final catChannels = entry.value;
+          final collapsed = c.isCategoryCollapsed(catName);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(4),
+                        onTap: () => c.toggleCategoryCollapsed(catName),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                collapsed
+                                    ? Icons.chevron_right_rounded
+                                    : Icons.expand_more_rounded,
+                                size: 15,
+                                color: VoxColors.textMuted,
+                              ),
+                              const SizedBox(width: 3),
+                              Expanded(
+                                child: Text(
+                                  catName.toUpperCase(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: VoxColors.textMuted,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                    fontFamily: 'JetBrainsMono',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (canManageCh)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(4),
+                        onTap: () => showCreateChannelDialog(
+                          context,
+                          c,
+                          initialCategory: catName,
+                        ),
+                        child: const Padding(
+                          padding: EdgeInsets.all(3),
+                          child: Icon(Icons.add_rounded, size: 15, color: VoxColors.textMuted),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (!collapsed)
+                ...catChannels.map((ch) {
+                  if (ch.type == ChannelType.text) {
+                    final selected = !c.viewingVoiceStage && c.selectedChannel?.id == ch.id;
+                    return _ChannelRow(
+                      icon: Icons.tag_rounded,
+                      label: ch.name,
+                      selected: selected,
+                      onEdit: canManageCh ? () => showEditChannelDialog(context, c, ch) : null,
+                      onTap: () {
+                        c.selectChannel(ch);
+                        if (closeDrawerOnTap) Navigator.pop(context);
+                      },
+                    );
+                  } else {
+                    final active = c.activeVoiceChannel?.id == ch.id;
+                    final hasError = active && c.voiceState == VoiceConnectionState.error;
+                    final roomPeers = active
+                        ? c.voiceParticipants
+                        : (c.voiceRoomsByChannel[ch.id] ?? const []);
+                    return Column(
+                      children: [
+                        _ChannelRow(
+                          icon: hasError ? Icons.error_outline_rounded : Icons.volume_up_rounded,
+                          label: ch.name,
+                          selected: active && c.viewingVoiceStage,
+                          activeGreen: active && !hasError,
+                          activeDanger: hasError,
+                          onEdit: canManageCh ? () => showEditChannelDialog(context, c, ch) : null,
+                          onTap: () {
+                            c.selectChannel(ch);
+                            if (closeDrawerOnTap) Navigator.pop(context);
+                          },
+                        ),
+                        ...roomPeers.map((rawPeer) {
+                          final p = c.resolveVoiceParticipant(rawPeer);
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () => showPeerVolumeDialog(
+                              context,
+                              c,
+                              p,
+                              () => openVoiceParticipantProfile(context, c, p),
+                            ),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.only(left: 28, right: 4, top: 3, bottom: 3),
+                              child: Row(
+                                children: [
+                                  AvatarWithStatus(
+                                    name: p.displayName,
+                                    colorHex: p.avatarColor,
+                                    photoUrl: p.photoUrl,
+                                    avatarFrame: p.avatarFrame,
+                                    size: 22,
+                                    speaking: !hasError && p.speaking && !p.muted,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      p.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: p.speaking && !p.muted
+                                            ? VoxColors.textPrimary
+                                            : VoxColors.textSecondary,
+                                        fontWeight: p.speaking && !p.muted
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                  if (p.screenSharing)
+                                    Container(
+                                      margin: const EdgeInsets.only(right: 4),
+                                      padding:
+                                          const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: VoxColors.crimson,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'AO VIVO',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 8,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  if (p.cameraOn)
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: Icon(Icons.videocam_rounded,
+                                          size: 13, color: VoxColors.emerald),
+                                    ),
+                                  if (p.muted)
+                                    const Icon(Icons.mic_off_rounded,
+                                        size: 13, color: VoxColors.crimson),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
+                    );
+                  }
+                }),
+            ],
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _buildMainStage(BuildContext context) {
     final c = controller;
-    if (c.viewingVoiceStage &&
-        c.activeVoiceChannel != null &&
-        c.activeSection == ActiveSection.server) {
+    if (c.viewingVoiceStage && c.activeVoiceChannel != null) {
       return VoiceStageView(controller: c, channel: c.activeVoiceChannel!);
     }
     if (c.activeSection == ActiveSection.dms) {
@@ -691,36 +846,48 @@ class HomeShell extends StatelessWidget {
         subtitle: c.selectedChannel!.topic,
       );
     }
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image.asset('assets/images/voxguild_logo.jpg', width: 72, height: 72),
-          ),
-          const SizedBox(height: 16),
-          Text('Bem-vindo ao VoxGuild', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          const Text('Crie seu primeiro servidor ou entre com um código de convite.',
-              style: TextStyle(color: VoxColors.textSecondary)),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 10,
+    return OminiososTopographicBackdrop(
+      lineOpacity: 0.055,
+      showCornerRings: true,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              ElevatedButton.icon(
-                onPressed: () => showCreateServerDialog(context, c),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Criar servidor'),
+              Image.asset(
+                'assets/images/badrolls_logo.png',
+                width: 148,
+                height: 124,
+                fit: BoxFit.contain,
               ),
-              OutlinedButton.icon(
-                onPressed: () => showJoinInviteDialog(context, c),
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('Usar convite'),
+              const SizedBox(height: 14),
+              Text('Bem-vindo ao BadRolls', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 6),
+              const Text(
+                'Funde seu primeiro Santuário secreto ou apresente um código de convite da Ominiosos.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: VoxColors.textSecondary),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () => showCreateServerDialog(context, c),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Fundar Santuário'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => showJoinInviteDialog(context, c),
+                    icon: const Icon(Icons.vpn_key_outlined),
+                    label: const Text('Apresentar Convite'),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -728,12 +895,15 @@ class HomeShell extends StatelessWidget {
   Widget _buildMembersRail(BuildContext context) {
     final c = controller;
     return Container(
-      color: VoxColors.graphiteSidebar,
+      decoration: BoxDecoration(
+        color: VoxColors.graphiteSidebar,
+        border: Border(left: BorderSide(color: VoxColors.graphiteBorder)),
+      ),
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionLabel('MEMBROS — ${c.members.length}'),
+          _SectionLabel('INICIADOS • ${c.members.length}'),
           const SizedBox(height: 6),
           Expanded(
             child: ListView.builder(
@@ -778,7 +948,7 @@ class HomeShell extends StatelessWidget {
                               showUserSettingsDialog(context, c);
                             },
                             icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: const Text('Personalizar Meu Perfil'),
+                            label: const Text('Personalizar Minha Ficha'),
                           )
                         : buildProfileFriendshipActions(context, c, m.userId, m.handle),
                   ),
@@ -808,9 +978,11 @@ class HomeShell extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: VoxColors.fromHex(m.roleColor,
-                                            fallback: VoxColors.textPrimary),
+                                        fontWeight: FontWeight.w700,
+                                        color: VoxColors.fromHex(
+                                          m.roleColor,
+                                          fallback: VoxColors.textPrimary,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -842,6 +1014,55 @@ class HomeShell extends StatelessWidget {
   }
 }
 
+class _IncomingDmCallBanner extends StatelessWidget {
+  const _IncomingDmCallBanner({required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final call = controller.incomingDmCall;
+    if (call == null) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        color: VoxColors.graphiteDeepest,
+        border: Border(bottom: BorderSide(color: VoxColors.ominiososGold)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.ring_volume_rounded, color: VoxColors.ominiososGold, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${call.callerName} está invocando você para uma Chamada Direta de Voz',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            onPressed: controller.dismissIncomingDmCall,
+            child: const Text('Ignorar', style: TextStyle(color: VoxColors.textMuted)),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VoxColors.emerald,
+              foregroundColor: VoxColors.ominiososBlack,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            ),
+            onPressed: controller.acceptIncomingDmCall,
+            icon: const Icon(Icons.call_rounded, size: 16),
+            label: const Text('Atender'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _UpdateReadyBanner extends StatelessWidget {
   const _UpdateReadyBanner({required this.controller});
   final AppController controller;
@@ -854,17 +1075,17 @@ class _UpdateReadyBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1A3628),
-        border: Border(bottom: BorderSide(color: VoxColors.emerald, width: 1.2)),
+      decoration: BoxDecoration(
+        color: VoxColors.graphiteDeepest,
+        border: Border(bottom: BorderSide(color: VoxColors.ominiososGold)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.system_update_alt_rounded, color: VoxColors.emerald, size: 18),
+          const Icon(Icons.system_update_alt_rounded, color: VoxColors.ominiososGold, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Nova atualização v${upd.version} disponível! ${upd.releaseNotes}',
+              'Nova edição BadRolls v${upd.version} liberada pela Ominiosos: ${upd.releaseNotes}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -877,7 +1098,6 @@ class _UpdateReadyBanner extends StatelessWidget {
           const SizedBox(width: 8),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: VoxColors.emerald,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             ),
             onPressed: () => showUpdateAndShareDialog(
@@ -886,7 +1106,7 @@ class _UpdateReadyBanner extends StatelessWidget {
               preloadedManifest: upd,
             ),
             icon: const Icon(Icons.download_rounded, size: 15),
-            label: const Text('Baixar e Atualizar', style: TextStyle(fontSize: 12)),
+            label: const Text('Atualizar', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -905,14 +1125,14 @@ class _GlobalAlertBar extends StatelessWidget {
 
     final isError = alert.severity == AlertSeverity.error;
     final accent = isError ? VoxColors.crimson : VoxColors.amber;
-    final bg = isError ? const Color(0xFF3E1C22) : const Color(0xFF3A2F19);
+    final bg = isError ? const Color(0xFF2D1018) : const Color(0xFF2A210B);
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       decoration: BoxDecoration(
         color: bg,
-        border: Border(bottom: BorderSide(color: accent, width: 1.5)),
+        border: Border(bottom: BorderSide(color: accent)),
       ),
       child: Row(
         children: [
@@ -954,8 +1174,10 @@ class _GlobalAlertBar extends StatelessWidget {
               ),
               onPressed: () => alert.onRetry!(),
               icon: const Icon(Icons.refresh_rounded, size: 15),
-              label: Text(alert.retryLabel ?? 'Tentar novamente',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              label: Text(
+                alert.retryLabel ?? 'Tentar novamente',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
             ),
           ],
           IconButton(
@@ -985,7 +1207,7 @@ class _VoiceMiniBar extends StatelessWidget {
       case VoiceConnectionState.connecting:
         statusColor = VoxColors.amber;
         statusIcon = Icons.sync_rounded;
-        statusLabel = 'Conectando...';
+        statusLabel = 'Abrindo Portal...';
         break;
       case VoiceConnectionState.warning:
         statusColor = VoxColors.amber;
@@ -995,7 +1217,7 @@ class _VoiceMiniBar extends StatelessWidget {
       case VoiceConnectionState.error:
         statusColor = VoxColors.crimson;
         statusIcon = Icons.error_rounded;
-        statusLabel = 'Erro na Voz';
+        statusLabel = 'Falha na Voz';
         break;
       case VoiceConnectionState.connected:
         statusColor = VoxColors.emerald;
@@ -1016,8 +1238,8 @@ class _VoiceMiniBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: diag.state == VoiceConnectionState.error
-              ? const Color(0xFF331B20)
-              : const Color(0xFF232428),
+              ? const Color(0xFF2B1016)
+              : VoxColors.graphiteDeepest,
           border: Border(
             top: BorderSide(
               color: diag.state == VoiceConnectionState.error
@@ -1059,7 +1281,7 @@ class _VoiceMiniBar extends StatelessWidget {
                 onPressed: controller.retryVoice,
               ),
             IconButton(
-              tooltip: 'Desconectar voz',
+              tooltip: 'Encerrar chamada',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.call_end_rounded, size: 18, color: VoxColors.crimson),
               onPressed: controller.leaveVoice,
@@ -1083,8 +1305,8 @@ class _SectionLabel extends StatelessWidget {
         text,
         style: const TextStyle(
           color: VoxColors.textMuted,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
           letterSpacing: 0.6,
           fontFamily: 'JetBrainsMono',
         ),
@@ -1093,12 +1315,13 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _ChannelRow extends StatelessWidget {
+class _ChannelRow extends StatefulWidget {
   const _ChannelRow({
     required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.onEdit,
     this.activeGreen = false,
     this.activeDanger = false,
   });
@@ -1107,52 +1330,76 @@ class _ChannelRow extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
   final bool activeGreen;
   final bool activeDanger;
 
   @override
+  State<_ChannelRow> createState() => _ChannelRowState();
+}
+
+class _ChannelRowState extends State<_ChannelRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 1),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? VoxColors.graphiteElevated : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: activeDanger
-                  ? VoxColors.crimson
-                  : activeGreen
-                      ? VoxColors.emerald
-                      : selected
-                          ? VoxColors.textPrimary
-                          : VoxColors.textMuted,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: activeDanger
-                      ? VoxColors.crimson
-                      : selected
-                          ? VoxColors.textPrimary
-                          : VoxColors.textSecondary,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: InkWell(
+        onTap: widget.onTap,
+        onLongPress: widget.onEdit,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            color: widget.selected ? VoxColors.graphiteElevated : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: widget.selected
+                ? Border.all(color: VoxColors.ominiososGold.withValues(alpha: 0.35))
+                : null,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                widget.icon,
+                size: 17,
+                color: widget.activeDanger
+                    ? VoxColors.crimson
+                    : widget.activeGreen
+                        ? VoxColors.emerald
+                        : widget.selected
+                            ? VoxColors.ominiososGold
+                            : VoxColors.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+                    color: widget.activeDanger
+                        ? VoxColors.crimson
+                        : widget.selected
+                            ? VoxColors.textPrimary
+                            : VoxColors.textSecondary,
+                  ),
                 ),
               ),
-            ),
-          ],
+              if (widget.onEdit != null && (_hovered || widget.selected))
+                InkWell(
+                  onTap: widget.onEdit,
+                  child: const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Icon(Icons.settings_outlined, size: 14, color: VoxColors.textMuted),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace VoxGuildLauncher
+namespace BadRollsLauncher
 {
     internal static class Program
     {
@@ -26,8 +26,8 @@ namespace VoxGuildLauncher
                 if (!File.Exists(TargetExe))
                 {
                     MessageBox.Show(
-                        "O executável do VoxGuild não foi encontrado em:\n" + TargetExe,
-                        "VoxGuild Launcher",
+                        "O executável do BadRolls não foi encontrado em:\n" + TargetExe,
+                        "BadRolls • Ominiosos",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning
                     );
@@ -46,8 +46,8 @@ namespace VoxGuildLauncher
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Falha ao iniciar o VoxGuild:\n" + ex.Message,
-                    "VoxGuild Launcher",
+                    "Falha ao iniciar o BadRolls:\n" + ex.Message,
+                    "BadRolls • Ominiosos",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
@@ -85,7 +85,7 @@ namespace VoxGuildLauncher
             }
             catch
             {
-                // Se uma instância do VoxGuild já estiver aberta usando as DLLs, apenas abre uma nova janela sem travar
+                // Se uma instância já estiver aberta usando as DLLs, apenas abre uma nova janela sem travar
             }
         }
 

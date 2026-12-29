@@ -124,26 +124,34 @@ Future<void> showJoinInviteDialog(BuildContext context, AppController c) async {
   );
 }
 
-Future<void> showCreateChannelDialog(BuildContext context, AppController c) async {
+Future<void> showCreateChannelDialog(
+  BuildContext context,
+  AppController c, {
+  String? initialCategory,
+}) async {
   final nameCtrl = TextEditingController();
   final topicCtrl = TextEditingController();
+  final catCtrl = TextEditingController(text: initialCategory ?? '');
   ChannelType type = ChannelType.text;
 
   await showDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Novo canal'),
+        title: const Text('Nova Câmara do Santuário'),
         content: SizedBox(
-          width: 360,
+          width: 380,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SegmentedButton<ChannelType>(
                 segments: const [
-                  ButtonSegment(value: ChannelType.text, icon: Icon(Icons.tag), label: Text('Texto')),
                   ButtonSegment(
-                      value: ChannelType.voice, icon: Icon(Icons.volume_up), label: Text('Voz')),
+                      value: ChannelType.text, icon: Icon(Icons.tag), label: Text('Texto')),
+                  ButtonSegment(
+                      value: ChannelType.voice,
+                      icon: Icon(Icons.volume_up),
+                      label: Text('Ritual de Voz')),
                 ],
                 selected: {type},
                 onSelectionChanged: (s) => setState(() => type = s.first),
@@ -151,7 +159,18 @@ Future<void> showCreateChannelDialog(BuildContext context, AppController c) asyn
               const SizedBox(height: 14),
               TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nome do canal'),
+                decoration: const InputDecoration(
+                  labelText: 'Nome da câmara',
+                  hintText: 'Ex.: mesa-vampiro ou cripta-geral',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: catCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Categoria (opcional)',
+                  hintText: type == ChannelType.voice ? 'RITUAIS DE VOZ' : 'CÂMARAS DE TEXTO',
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -170,10 +189,11 @@ Future<void> showCreateChannelDialog(BuildContext context, AppController c) asyn
                 name: nameCtrl.text.trim(),
                 type: type,
                 topic: topicCtrl.text.trim(),
+                category: catCtrl.text.trim(),
               );
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('Criar canal'),
+            child: const Text('Criar Câmara'),
           ),
         ],
       ),

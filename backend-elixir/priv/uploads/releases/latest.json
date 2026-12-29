@@ -1,15 +1,15 @@
 {
-    "version": "0.8.6",
-    "buildNumber": 15,
-    "filename": "VoxGuild-Windows-v0.8.6.zip",
-    "downloadPath": "/uploads/releases/VoxGuild-Windows-v0.8.6.zip",
-    "downloadUrl": "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.6.zip",
-    "sizeBytes": 22102934,
-    "sha256": "fbc6ab5b4fe751d624bab438a5f4b151760082a480a49095112e964c642b5f45",
-    "releaseNotes": "v0.8.6: Amigos (@usuario + Pedir Amizade no perfil), Painel de Efeitos Sonoros na Call (estilo Ratinho + seu audio .mp3/.wav), Chat Lateral da Call, Mobile Android (.apk) e P2P ultrarrapido!",
-    "publishedAt": "2026-12-29T00:11:46.9863259Z",
-    "androidFilename": "VoxGuild-Android-v0.8.6.apk",
-    "androidUrl": "https://github.com/Ominiosos/voxguild/releases/download/v0.8.6/VoxGuild-Android-v0.8.6.apk",
-    "androidSizeBytes": 87044452,
-    "androidSha256": "b1aa55144aebcab2e18369fd16f59ad18b71258701fa1147f52e209d6b1f39d0"
+    "version":  "1.0.0",
+    "buildNumber":  16,
+    "filename":  "BadRolls-Windows-v1.0.0.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.0.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.0.zip",
+    "sizeBytes":  22771695,
+    "sha256":  "752082ce5561701492494af1fe4881ac3baf2fe22e4be84bc387f16bbf94d3f9",
+    "releaseNotes":  "BadRolls v1.0.0 (Ominiosos): Nova identidade visual ocultista oficial, Bandeja Ritual de Dados RPG e Vampiro V5 (/roll, /vtm, /omen), Chamadas Diretas em DMs, Volume Individual na Call (0% a 200%), Tópicos, Enquetes, Mensagens Fixadas, Busca Global e Categorias Recolhíveis!",
+    "publishedAt":  "2026-12-29T13:04:34.7705509Z",
+    "androidFilename":  "BadRolls-Android-v1.0.0.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.0/BadRolls-Android-v1.0.0.apk",
+    "androidSizeBytes":  88225903,
+    "androidSha256":  "6967ad5c218c9fd0bdb457bc50ef2ee473629fa7ed5a72bd6d7d729ae04054e0"
 }

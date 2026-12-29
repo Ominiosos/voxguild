@@ -1,9 +1,38 @@
 defmodule VoxGuildWeb.VoiceChannel do
   use VoxGuildWeb, :channel
   alias VoxGuild.Communities
+  alias VoxGuild.Messaging
   alias VoxGuildWeb.Presence
 
   @impl true
+  def join("voice:dm-" <> thread_id, payload, socket) do
+    user = socket.assigns.current_user
+    channel_id = "dm-#{thread_id}"
+
+    case Messaging.get_dm_thread_for_user(thread_id, user.id) do
+      {:ok, _thread} ->
+        effective_photo = VoxGuild.Security.sign_media_path(user.photo_url)
+
+        socket =
+          socket
+          |> assign(:channel_id, channel_id)
+          |> assign(:server_id, "dm")
+          |> assign(:dm_thread_id, thread_id)
+          |> assign(:effective_name, user.display_name)
+          |> assign(:effective_photo, effective_photo)
+          |> assign(:avatar_frame, user.avatar_frame || "none")
+          |> assign(:role_color, "#FFC400")
+          |> assign(:initial_muted, payload["muted"] == true)
+          |> assign(:initial_ptt, payload["pttMode"] == true)
+
+        send(self(), :after_join)
+        {:ok, socket}
+
+      _ ->
+        {:error, %{reason: "forbidden"}}
+    end
+  end
+
   def join("voice:" <> channel_id, payload, socket) do
     user = socket.assigns.current_user
 
@@ -127,7 +156,14 @@ defmodule VoxGuildWeb.VoiceChannel do
         Presence.list("voice:#{channel_id}")
         |> Enum.map(fn {_uid, %{metas: [meta | _]}} -> meta end)
 
-      VoxGuildWeb.Endpoint.broadcast("server:#{server_id}", "voice_room_updated", %{
+      topic =
+        if server_id == "dm" and is_binary(socket.assigns[:dm_thread_id]) do
+          "dm:#{socket.assigns[:dm_thread_id]}"
+        else
+          "server:#{server_id}"
+        end
+
+      VoxGuildWeb.Endpoint.broadcast(topic, "voice_room_updated", %{
         channelId: channel_id,
         serverId: server_id,
         participants: participants
