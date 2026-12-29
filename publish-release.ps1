@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.4",
-    [int]$BuildNumber = 20,
+    [string]$Version = "1.0.5",
+    [int]$BuildNumber = 21,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.4 (Ominiosos): Novo Palco de Voz & Chat Lateral estilo Discord (painel acoplado em altura total, previews ricos de YouTube/X/imagens, divisores de data, barra de ações flutuante sem pular, dock inferior compacto e atalho de chat nos canais de voz)!"
+    [string]$Notes = "BadRolls v1.0.5 (Ominiosos): Mosaico Responsivo de Call estilo Discord (1 tela cheia, 2 pessoas 50/50, 3 em triângulo 2+1, 4 em 2x2, 5 em 3+2 e assim por diante com câmeras e compartilhamento de tela integrados nos retângulos), Chat Lateral Acoplado com previews de YouTube/X e conexão acelerada!"
 )
 
 $ErrorActionPreference = "Stop"

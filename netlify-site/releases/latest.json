@@ -1,15 +1,15 @@
 {
-    "version":  "1.0.4",
-    "buildNumber":  20,
-    "filename":  "BadRolls-Windows-v1.0.4.zip",
-    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.4.zip",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.4.zip",
-    "sizeBytes":  23392602,
-    "sha256":  "a4db75cc143b7c13ca81fb056ba92ad33cd3f771522ed1276feb984b3cf47fc5",
-    "releaseNotes":  "BadRolls v1.0.4 (Ominiosos): Novo Palco de Voz \u0026 Chat Lateral estilo Discord (painel acoplado em altura total, previews ricos de YouTube/X/imagens, divisores de data, barra de ações flutuante sem pular, dock inferior compacto e atalho de chat nos canais de voz)!",
-    "publishedAt":  "2026-12-29T21:24:14.6927509Z",
-    "androidFilename":  "BadRolls-Android-v1.0.4.apk",
-    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.4/BadRolls-Android-v1.0.4.apk",
-    "androidSizeBytes":  89027296,
-    "androidSha256":  "548cd1c10afb456b3d07faa49dfc81e1e32db76eca318a58ecf2a20d4fee8d7d"
+    "version":  "1.0.5",
+    "buildNumber":  21,
+    "filename":  "BadRolls-Windows-v1.0.5.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.5.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.5.zip",
+    "sizeBytes":  23405361,
+    "sha256":  "bf37e85464b4e7966f840bc180cbec4d02415200f9757fdfac6bff2dd5aa937e",
+    "releaseNotes":  "BadRolls v1.0.5 (Ominiosos): Mosaico Responsivo de Call estilo Discord (1 tela cheia, 2 pessoas 50/50, 3 em triângulo 2+1, 4 em 2x2, 5 em 3+2 e assim por diante com câmeras e compartilhamento de tela integrados nos retângulos), Chat Lateral Acoplado com previews de YouTube/X e conexão acelerada!",
+    "publishedAt":  "2026-12-29T21:48:04.3653249Z",
+    "androidFilename":  "BadRolls-Android-v1.0.5.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.5/BadRolls-Android-v1.0.5.apk",
+    "androidSizeBytes":  89092976,
+    "androidSha256":  "e674025fb03ed131016ef4ebe18cc202a88d9ce44514afa0dc7987fb717e6ebe"
 }

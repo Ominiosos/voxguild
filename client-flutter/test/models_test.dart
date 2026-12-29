@@ -10,6 +10,7 @@ import 'package:voxguild/models/models.dart';
 import 'package:voxguild/services/update_service.dart';
 import 'package:voxguild/services/voice_service.dart';
 import 'package:voxguild/state/app_controller.dart';
+import 'package:voxguild/widgets/voice_view.dart';
 
 void main() {
   test('parses ChatMessage with reactions and reply metadata', () {
@@ -282,5 +283,40 @@ void main() {
     expect(stopped.photoUrl, '/api/media/abc.png?sig=1');
     expect(stopped.avatarFrame, 'gold');
     expect(stopped.speaking, isFalse);
+  });
+
+  test('VoiceStageLayoutSolver adapts 50/50 for 2, 2+1 triangle for 3, 2x2 for 4, 3+2 for 5', () {
+    // 1 person on desktop widescreen
+    final p1 = VoiceStageLayoutSolver.solve(count: 1, availWidth: 1000, availHeight: 620);
+    expect(p1.rowCounts, [1]);
+    expect(p1.tileWidth, greaterThan(700));
+
+    // 2 people on desktop widescreen -> 50/50 side-by-side
+    final p2Wide = VoiceStageLayoutSolver.solve(count: 2, availWidth: 1000, availHeight: 620);
+    expect(p2Wide.rowCounts, [2]);
+
+    // 2 people on narrow portrait -> 50/50 stacked top/bottom
+    final p2Portrait = VoiceStageLayoutSolver.solve(count: 2, availWidth: 380, availHeight: 720);
+    expect(p2Portrait.rowCounts, [1, 1]);
+
+    // 3 people on desktop -> [2, 1] symmetric triangle
+    final p3 = VoiceStageLayoutSolver.solve(count: 3, availWidth: 1000, availHeight: 620);
+    expect(p3.rowCounts, [2, 1]);
+
+    // 4 people on desktop -> [2, 2]
+    final p4 = VoiceStageLayoutSolver.solve(count: 4, availWidth: 1000, availHeight: 620);
+    expect(p4.rowCounts, [2, 2]);
+
+    // 5 people on desktop -> [3, 2]
+    final p5 = VoiceStageLayoutSolver.solve(count: 5, availWidth: 1000, availHeight: 620);
+    expect(p5.rowCounts, [3, 2]);
+
+    // 6 people on desktop -> [3, 3]
+    final p6 = VoiceStageLayoutSolver.solve(count: 6, availWidth: 1000, availHeight: 620);
+    expect(p6.rowCounts, [3, 3]);
+
+    // 9 people on desktop -> [3, 3, 3]
+    final p9 = VoiceStageLayoutSolver.solve(count: 9, availWidth: 1000, availHeight: 620);
+    expect(p9.rowCounts, [3, 3, 3]);
   });
 }

@@ -11,27 +11,178 @@ import 'badrolls_features.dart';
 import 'chat_view.dart';
 import 'common_widgets.dart';
 import 'friends_view.dart';
-import 'ominiosos_branding.dart';
 import 'screen_share_picker.dart';
 import 'soundboard_dialog.dart';
 import 'user_settings_dialog.dart';
 
-class _ActiveVideoFeed {
-  const _ActiveVideoFeed({
-    required this.id,
-    required this.userId,
-    required this.displayName,
-    required this.isScreen,
-    required this.isLocal,
-    required this.renderer,
+/// Computed Discord-style responsive stage mosaic geometry for `count` call tiles.
+class VoiceStageGridPlan {
+  const VoiceStageGridPlan({
+    required this.cols,
+    required this.rows,
+    required this.tileWidth,
+    required this.tileHeight,
+    required this.rowCounts,
+    required this.requiresScroll,
   });
 
-  final String id; // "<source>:<userId>"
-  final String userId;
-  final String displayName;
-  final bool isScreen;
+  final int cols;
+  final int rows;
+  final double tileWidth;
+  final double tileHeight;
+  final List<int> rowCounts;
+  final bool requiresScroll;
+}
+
+/// Solves optimal viewport-filling `(cols, rows, tileWidth, tileHeight, rowCounts)`
+/// for any number of call tiles (`1..N`) and any stage aspect ratio:
+/// - 1 tile: large centered theater rectangle
+/// - 2 tiles: 50/50 side-by-side on landscape, 50/50 top/bottom on narrow/portrait
+/// - 3 tiles: [2, 1] symmetric triangle (2 on top, 1 centered below) on desktop
+/// - 4 tiles: [2, 2] balanced 2x2 grid
+/// - 5 tiles: [3, 2] (3 on top, 2 centered below)
+/// - 6 tiles: [3, 3]
+/// - 7+ tiles: balanced centered rows maximizing tile area without overflow
+class VoiceStageLayoutSolver {
+  static const double minAspect = 1.18;
+  static const double maxAspect = 1.84;
+
+  static VoiceStageGridPlan solve({
+    required int count,
+    required double availWidth,
+    required double availHeight,
+    double gap = 12.0,
+  }) {
+    final safeCount = math.max(1, count);
+    final w = math.max(120.0, availWidth);
+    final h = math.max(120.0, availHeight);
+
+    if (safeCount == 1) {
+      double tw = w;
+      double th = h;
+      if (tw / th > maxAspect) {
+        tw = th * maxAspect;
+      } else if (tw / th < minAspect) {
+        th = tw / minAspect;
+      }
+      return VoiceStageGridPlan(
+        cols: 1,
+        rows: 1,
+        tileWidth: tw.floorToDouble(),
+        tileHeight: th.floorToDouble(),
+        rowCounts: const [1],
+        requiresScroll: false,
+      );
+    }
+
+    int bestCols = 1;
+    int bestRows = safeCount;
+    double bestW = w;
+    double bestH = h / safeCount;
+    double bestScore = -1;
+
+    for (int cols = 1; cols <= safeCount; cols++) {
+      final rows = (safeCount / cols).ceil();
+      // Ensure balanced distribution fits within `cols`
+      final maxInRow = (safeCount / rows).ceil();
+      if (maxInRow > cols) continue;
+
+      final cellW = (w - gap * (cols - 1)) / cols;
+      final cellH = (h - gap * (rows - 1)) / rows;
+      if (cellW <= 24 || cellH <= 24) continue;
+
+      double tw = cellW;
+      double th = cellH;
+      if (tw / th > maxAspect) {
+        tw = th * maxAspect;
+      } else if (tw / th < minAspect) {
+        th = tw / minAspect;
+      }
+
+      final area = tw * th;
+      // Slight tie-breaker favoring fuller rows (e.g. 2x2 over 3+1 for N=4 when areas tie)
+      final emptySlots = (cols * rows) - safeCount;
+      final fillBonus = 1.0 - (emptySlots / (cols * rows)) * 0.045;
+      final score = area * fillBonus;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestCols = cols;
+        bestRows = rows;
+        bestW = tw;
+        bestH = th;
+      }
+    }
+
+    // Build balanced row distribution (e.g. N=3,rows=2 -> [2, 1]; N=5,rows=2 -> [3, 2]; N=7,rows=3 -> [3, 2, 2])
+    final base = safeCount ~/ bestRows;
+    final rem = safeCount % bestRows;
+    final rowCounts = List<int>.generate(
+      bestRows,
+      (r) => r < rem ? base + 1 : base,
+    );
+
+    // If huge call (e.g. 20+ participants) makes tiles shorter than 96px, enable smooth vertical scroll
+    if (bestH < 96.0 && safeCount > 12) {
+      final scrollCols = (w / 240.0).floor().clamp(2, 5);
+      final scrollRows = (safeCount / scrollCols).ceil();
+      final scrollTileW = ((w - gap * (scrollCols - 1)) / scrollCols).floorToDouble();
+      final scrollTileH = (scrollTileW / 1.55).clamp(110.0, 180.0).floorToDouble();
+      final scrollBase = safeCount ~/ scrollRows;
+      final scrollRem = safeCount % scrollRows;
+      return VoiceStageGridPlan(
+        cols: scrollCols,
+        rows: scrollRows,
+        tileWidth: scrollTileW,
+        tileHeight: scrollTileH,
+        rowCounts: List<int>.generate(
+          scrollRows,
+          (r) => r < scrollRem ? scrollBase + 1 : scrollBase,
+        ),
+        requiresScroll: true,
+      );
+    }
+
+    return VoiceStageGridPlan(
+      cols: bestCols,
+      rows: bestRows,
+      tileWidth: bestW.floorToDouble(),
+      tileHeight: bestH.floorToDouble(),
+      rowCounts: rowCounts,
+      requiresScroll: false,
+    );
+  }
+}
+
+class _StageTileEntry {
+  const _StageTileEntry.participant({
+    required this.id,
+    required this.participant,
+    this.cameraRenderer,
+    required this.isLocal,
+  })  : isScreenShare = false,
+        screenRenderer = null,
+        screenOwnerName = null,
+        screenOwnerId = null;
+
+  const _StageTileEntry.screenShare({
+    required this.id,
+    required this.screenOwnerId,
+    required this.screenOwnerName,
+    required this.screenRenderer,
+    required this.isLocal,
+  })  : isScreenShare = true,
+        participant = null,
+        cameraRenderer = null;
+
+  final String id;
+  final bool isScreenShare;
   final bool isLocal;
-  final RTCVideoRenderer renderer;
+  final VoiceParticipant? participant;
+  final RTCVideoRenderer? cameraRenderer;
+  final RTCVideoRenderer? screenRenderer;
+  final String? screenOwnerName;
+  final String? screenOwnerId;
 }
 
 class VoiceStageView extends StatefulWidget {
@@ -45,68 +196,14 @@ class VoiceStageView extends StatefulWidget {
 
 class _VoiceStageViewState extends State<VoiceStageView> {
   final FocusNode _kbFocus = FocusNode();
-  String? _selectedSpotlightId;
-  bool _cinemaExpanded = false;
+  String? _focusedTileId;
+  bool _cinemaHideStrip = false;
+  String? _hoveredTileId;
 
   @override
   void dispose() {
     _kbFocus.dispose();
     super.dispose();
-  }
-
-  List<_ActiveVideoFeed> _collectVideoFeeds(AppController c) {
-    final vs = c.voiceService;
-    final me = c.currentUser;
-    final nameById = <String, String>{
-      for (final p in c.voiceParticipants) p.userId: p.displayName,
-      if (me != null) me.id: me.displayName,
-    };
-
-    final feeds = <_ActiveVideoFeed>[];
-
-    if (vs.screenSharing && vs.localScreenRenderer != null && me != null) {
-      feeds.add(_ActiveVideoFeed(
-        id: 'screen:${me.id}',
-        userId: me.id,
-        displayName: '${me.displayName} (Você)',
-        isScreen: true,
-        isLocal: true,
-        renderer: vs.localScreenRenderer!,
-      ));
-    }
-    vs.remoteScreenRenderers.forEach((uid, renderer) {
-      feeds.add(_ActiveVideoFeed(
-        id: 'screen:$uid',
-        userId: uid,
-        displayName: nameById[uid] ?? 'Participante',
-        isScreen: true,
-        isLocal: false,
-        renderer: renderer,
-      ));
-    });
-
-    if (vs.cameraOn && vs.localCameraRenderer != null && me != null) {
-      feeds.add(_ActiveVideoFeed(
-        id: 'cam:${me.id}',
-        userId: me.id,
-        displayName: '${me.displayName} (Você)',
-        isScreen: false,
-        isLocal: true,
-        renderer: vs.localCameraRenderer!,
-      ));
-    }
-    vs.remoteCameraRenderers.forEach((uid, renderer) {
-      feeds.add(_ActiveVideoFeed(
-        id: 'cam:$uid',
-        userId: uid,
-        displayName: nameById[uid] ?? 'Participante',
-        isScreen: false,
-        isLocal: false,
-        renderer: renderer,
-      ));
-    });
-
-    return feeds;
   }
 
   RTCVideoRenderer? _cameraRendererFor(AppController c, String userId) {
@@ -115,6 +212,51 @@ class _VoiceStageViewState extends State<VoiceStageView> {
       return vs.localCameraRenderer;
     }
     return vs.remoteCameraRenderers[userId];
+  }
+
+  List<_StageTileEntry> _buildStageEntries(AppController c) {
+    final vs = c.voiceService;
+    final me = c.currentUser;
+    final participants = c.voiceParticipants;
+    final nameById = <String, String>{
+      for (final p in participants) p.userId: p.displayName,
+      if (me != null) me.id: me.displayName,
+    };
+
+    final entries = <_StageTileEntry>[];
+
+    // 1. Active Screen Share tiles (live alongside participants in the responsive grid, or focusable!)
+    if (vs.screenSharing && vs.localScreenRenderer != null && me != null) {
+      entries.add(_StageTileEntry.screenShare(
+        id: 'screen:${me.id}',
+        screenOwnerId: me.id,
+        screenOwnerName: '${me.displayName} (Você)',
+        screenRenderer: vs.localScreenRenderer!,
+        isLocal: true,
+      ));
+    }
+    vs.remoteScreenRenderers.forEach((uid, renderer) {
+      entries.add(_StageTileEntry.screenShare(
+        id: 'screen:$uid',
+        screenOwnerId: uid,
+        screenOwnerName: nameById[uid] ?? 'Participante',
+        screenRenderer: renderer,
+        isLocal: false,
+      ));
+    });
+
+    // 2. Participant tiles (each shows live camera inside their rectangle when camera is ON!)
+    for (final rawPeer in participants) {
+      final p = c.resolveVoiceParticipant(rawPeer);
+      entries.add(_StageTileEntry.participant(
+        id: 'peer:${p.userId}',
+        participant: p,
+        cameraRenderer: _cameraRendererFor(c, p.userId),
+        isLocal: p.userId == me?.id,
+      ));
+    }
+
+    return entries;
   }
 
   void _copyInviteToClipboard(BuildContext context, AppController c) {
@@ -141,19 +283,19 @@ class _VoiceStageViewState extends State<VoiceStageView> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final diag = c.voiceDiagnostics;
-    final participants = c.voiceParticipants;
+    final entries = _buildStageEntries(c);
 
-    final videoFeeds = _collectVideoFeeds(c);
-    _ActiveVideoFeed? spotlight;
-    if (videoFeeds.isNotEmpty) {
-      spotlight = videoFeeds.cast<_ActiveVideoFeed?>().firstWhere(
-            (f) => f!.id == _selectedSpotlightId,
-            orElse: () => null,
-          );
-      spotlight ??= videoFeeds.firstWhere(
-        (f) => f.isScreen,
-        orElse: () => videoFeeds.first,
-      );
+    _StageTileEntry? focusedEntry;
+    if (_focusedTileId != null) {
+      for (final e in entries) {
+        if (e.id == _focusedTileId) {
+          focusedEntry = e;
+          break;
+        }
+      }
+      if (focusedEntry == null) {
+        _focusedTileId = null;
+      }
     }
 
     return KeyboardListener(
@@ -179,7 +321,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
             final compactMobile = constraints.maxWidth < 760;
             final sideChatWidth = constraints.maxWidth >= 1260 ? 404.0 : 368.0;
 
-            // Full-height, flush edge-to-edge docked right chat column (exact Discord call chat layout!)
             final sideChatPanel = Container(
               width: compactMobile ? constraints.maxWidth : sideChatWidth,
               decoration: BoxDecoration(
@@ -199,7 +340,7 @@ class _VoiceStageViewState extends State<VoiceStageView> {
 
             final callColumn = Column(
               children: [
-                // 48px Minimal Dark Theater Top Bar (aligned pixel-for-pixel with docked chat header)
+                // 48px Top Bar (aligned 1:1 with docked Voice Chat header)
                 Container(
                   height: 48,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -277,7 +418,42 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                         ),
                       ],
                       const Spacer(),
-                      // Top-right Discord-style speech bubble toggle with unread badge
+                      if (focusedEntry != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(() {
+                              _focusedTileId = null;
+                              _cinemaHideStrip = false;
+                            }),
+                            child: Container(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: VoxColors.graphiteElevated,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: VoxColors.graphiteBorder),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.grid_view_rounded,
+                                      size: 15, color: VoxColors.ominiososGold),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Grade',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: VoxColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -358,7 +534,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                   ),
                 ),
 
-                // Live Soundboard Banner
                 if (c.activeSoundboardEvent != null)
                   Container(
                     width: double.infinity,
@@ -481,14 +656,20 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     ),
                   ),
 
-                // Main Theater Stage
+                // Main Adaptive Stage: Responsive Mosaic (1..N) or Focused Spotlight
                 Expanded(
-                  child: spotlight != null
-                      ? _buildCinemaStage(context, c, spotlight, videoFeeds, participants)
-                      : _buildTheaterGrid(context, c, diag, participants),
+                  child: focusedEntry != null
+                      ? _buildFocusedSpotlightStage(
+                          context,
+                          c,
+                          diag,
+                          focusedEntry,
+                          entries,
+                        )
+                      : _buildResponsiveMosaicStage(context, c, diag, entries),
                 ),
 
-                // PTT Hold Pill (only when Push-to-Talk mode is active)
+                // PTT Hold Pill
                 if (c.voicePttMode && diag.state != VoiceConnectionState.error)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -539,12 +720,11 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     ),
                   ),
 
-                // Sleek Bottom Floating Discord-style Control Bar
+                // Sleek Bottom Floating Discord-style Control Dock
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                   child: Row(
                     children: [
-                      // Left quick invite button (like bottom-left of Discord screenshot!)
                       Tooltip(
                         message: 'Convidar amigos para voz',
                         child: InkWell(
@@ -561,7 +741,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                         ),
                       ),
                       const Spacer(),
-                      // Center Pill Control Dock
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                         decoration: BoxDecoration(
@@ -580,7 +759,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                           spacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            // Mic + Audio Settings Split Pill
                             Container(
                               decoration: BoxDecoration(
                                 color: (!c.voiceMicAvailable || c.voiceMuted)
@@ -648,7 +826,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                                 ],
                               ),
                             ),
-
                             _DockIconBtn(
                               tooltip: c.voiceDeafened ? 'Ativar áudio' : 'Ensurdecer',
                               icon: c.voiceDeafened
@@ -793,8 +970,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                                 ),
                               ),
                             ),
-
-                            // Wide Crimson Disconnect Pill (Exact Discord Call End Button!)
                             Tooltip(
                               message: 'Desconectar',
                               child: InkWell(
@@ -819,7 +994,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                         ),
                       ),
                       const Spacer(),
-                      // Bottom-right quick chat toggle icon
                       Tooltip(
                         message: c.voiceSideChatOpen
                             ? 'Fechar chat da call'
@@ -869,14 +1043,162 @@ class _VoiceStageViewState extends State<VoiceStageView> {
     );
   }
 
-  Widget _buildTheaterParticipantCard(
+  /// Renders any single stage rectangle (Participant Avatar, Participant Live Camera, or Live Screen Share).
+  Widget _buildStageTileCard(
     BuildContext context,
     AppController c,
     VoiceDiagnostics diag,
-    VoiceParticipant rawPeer, {
-    double avatarSize = 74,
+    _StageTileEntry entry, {
+    required double tileWidth,
+    required double tileHeight,
+    bool inThumbnailStrip = false,
+    bool isFocused = false,
   }) {
-    final p = c.resolveVoiceParticipant(rawPeer);
+    final avatarDiameter =
+        (math.min(tileWidth, tileHeight) * 0.38).clamp(36.0, 96.0);
+    final isHovered = _hoveredTileId == entry.id;
+
+    if (entry.isScreenShare && entry.screenRenderer != null) {
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hoveredTileId = entry.id),
+        onExit: (_) {
+          if (_hoveredTileId == entry.id) setState(() => _hoveredTileId = null);
+        },
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() {
+            _focusedTileId = isFocused ? null : entry.id;
+          }),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOutQuart,
+            width: tileWidth,
+            height: tileHeight,
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isFocused
+                    ? VoxColors.ominiososGold
+                    : VoxColors.crimson.withValues(alpha: 0.8),
+                width: isFocused ? 2.0 : 1.3,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RTCVideoView(
+                    entry.screenRenderer!,
+                    objectFit:
+                        RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                  ),
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 4.5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: VoxColors.crimson,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'AO VIVO',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxWidth: tileWidth * 0.62),
+                            child: Text(
+                              'Tela de ${entry.screenOwnerName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (!inThumbnailStrip && (isHovered || isFocused))
+                    Positioned(
+                      right: 10,
+                      top: 10,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (entry.isLocal)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(7),
+                                onTap: c.stopVoiceScreenShare,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: VoxColors.crimson,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: const Text(
+                                    'Parar Tela',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.68),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Icon(
+                              isFocused
+                                  ? Icons.grid_view_rounded
+                                  : Icons.open_in_full_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final p = entry.participant!;
     final isError =
         diag.state == VoiceConnectionState.error && p.userId == c.currentUser?.id;
     final activelySpeaking = !isError &&
@@ -884,140 +1206,208 @@ class _VoiceStageViewState extends State<VoiceStageView> {
         !p.muted &&
         diag.state != VoiceConnectionState.connecting;
     final isPlayingSb = c.activeSoundboardEvent?.userId == p.userId;
-    final camRenderer = _cameraRendererFor(c, p.userId);
+    final camRenderer = entry.cameraRenderer;
     final peerVolPct = (c.peerVolume(p.userId) * 100).round();
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => showPeerVolumeDialog(
-        context,
-        c,
-        p,
-        () => openVoiceParticipantProfile(context, c, p),
-      ),
-      onSecondaryTap: () => showPeerVolumeDialog(
-        context,
-        c,
-        p,
-        () => openVoiceParticipantProfile(context, c, p),
-      ),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 130),
-        decoration: BoxDecoration(
-          color: const Color(0xFF101726),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isError
-                ? VoxColors.crimson
-                : isPlayingSb
-                    ? VoxColors.amber
-                    : activelySpeaking
-                        ? VoxColors.emerald
-                        : VoxColors.graphiteBorder.withValues(alpha: 0.7),
-            width: (isError || activelySpeaking || isPlayingSb) ? 2.2 : 1.0,
-          ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hoveredTileId = entry.id),
+      onExit: (_) {
+        if (_hoveredTileId == entry.id) setState(() => _hoveredTileId = null);
+      },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          if (inThumbnailStrip) {
+            setState(() => _focusedTileId = entry.id);
+            return;
+          }
+          showPeerVolumeDialog(
+            context,
+            c,
+            p,
+            () => openVoiceParticipantProfile(context, c, p),
+          );
+        },
+        onDoubleTap: () => setState(() {
+          _focusedTileId = isFocused ? null : entry.id;
+        }),
+        onSecondaryTap: () => showPeerVolumeDialog(
+          context,
+          c,
+          p,
+          () => openVoiceParticipantProfile(context, c, p),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (camRenderer != null)
-                RTCVideoView(
-                  camRenderer,
-                  mirror: p.userId == c.currentUser?.id && c.userPrefs.mirrorLocalCamera,
-                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                )
-              else
-                Center(
-                  child: AvatarWithStatus(
-                    name: p.displayName,
-                    colorHex: p.avatarColor,
-                    photoUrl: p.photoUrl,
-                    avatarFrame: p.avatarFrame,
-                    size: avatarSize,
-                    speaking: activelySpeaking,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutQuart,
+          width: tileWidth,
+          height: tileHeight,
+          decoration: BoxDecoration(
+            color: const Color(0xFF101726),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isError
+                  ? VoxColors.crimson
+                  : isPlayingSb
+                      ? VoxColors.amber
+                      : activelySpeaking
+                          ? VoxColors.emerald
+                          : VoxColors.graphiteBorder.withValues(alpha: 0.72),
+              width: (isError || activelySpeaking || isPlayingSb) ? 2.2 : 1.0,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (camRenderer != null)
+                  RTCVideoView(
+                    camRenderer,
+                    mirror: entry.isLocal && c.userPrefs.mirrorLocalCamera,
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  )
+                else
+                  Center(
+                    child: AvatarWithStatus(
+                      name: p.displayName,
+                      colorHex: p.avatarColor,
+                      photoUrl: p.photoUrl,
+                      avatarFrame: p.avatarFrame,
+                      size: avatarDiameter,
+                      speaking: activelySpeaking,
+                    ),
+                  ),
+
+                // Bottom-left Discord-style dark name pill
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: inThumbnailStrip ? 7 : 10,
+                      vertical: inThumbnailStrip ? 3.5 : 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.66),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (p.muted) ...[
+                          const Icon(Icons.mic_off_rounded,
+                              size: 13.5, color: VoxColors.crimson),
+                          const SizedBox(width: 5),
+                        ],
+                        if (p.deafened) ...[
+                          const Icon(Icons.headset_off_rounded,
+                              size: 13.5, color: VoxColors.crimson),
+                          const SizedBox(width: 5),
+                        ],
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(64.0, tileWidth - 52),
+                          ),
+                          child: Text(
+                            p.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: VoxColors.ominiososCream,
+                              fontSize: inThumbnailStrip ? 11.5 : 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (!inThumbnailStrip && p.pttMode) ...[
+                          const SizedBox(width: 6),
+                          const Text(
+                            'PTT',
+                            style: TextStyle(
+                              color: VoxColors.amber,
+                              fontSize: 10,
+                              fontFamily: 'JetBrainsMono',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                        if (!inThumbnailStrip &&
+                            !entry.isLocal &&
+                            peerVolPct != 100) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '$peerVolPct%',
+                            style: const TextStyle(
+                              color: VoxColors.ominiososGold,
+                              fontSize: 10.5,
+                              fontFamily: 'JetBrainsMono',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
 
-              // Bottom-left Discord-style dark name pill
-              Positioned(
-                left: 12,
-                bottom: 11,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (p.muted) ...[
-                        const Icon(Icons.mic_off_rounded,
-                            size: 14, color: VoxColors.crimson),
-                        const SizedBox(width: 5),
-                      ],
-                      if (p.deafened) ...[
-                        const Icon(Icons.headset_off_rounded,
-                            size: 14, color: VoxColors.crimson),
-                        const SizedBox(width: 5),
-                      ],
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 190),
-                        child: Text(
-                          p.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: VoxColors.ominiososCream,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                // Top-right optional Focus / Expand button on hover (especially handy when camera is open!)
+                if (!inThumbnailStrip && (isHovered || isFocused) && entriesCountgt1(c))
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Tooltip(
+                      message: isFocused ? 'Voltar para grade' : 'Focar participante',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(7),
+                        onTap: () => setState(() {
+                          _focusedTileId = isFocused ? null : entry.id;
+                        }),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Icon(
+                            isFocused
+                                ? Icons.grid_view_rounded
+                                : Icons.open_in_full_rounded,
+                            size: 15,
+                            color: Colors.white,
                           ),
                         ),
                       ),
-                      if (p.pttMode) ...[
-                        const SizedBox(width: 6),
-                        const Text(
-                          'PTT',
-                          style: TextStyle(
-                            color: VoxColors.amber,
-                            fontSize: 10,
-                            fontFamily: 'JetBrainsMono',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                      if (p.userId != c.currentUser?.id && peerVolPct != 100) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          '$peerVolPct%',
-                          style: const TextStyle(
-                            color: VoxColors.ominiososGold,
-                            fontSize: 10.5,
-                            fontFamily: 'JetBrainsMono',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTheaterGrid(
+  bool entriesCountgt1(AppController c) {
+    final vs = c.voiceService;
+    final screens = (vs.screenSharing ? 1 : 0) + vs.remoteScreenRenderers.length;
+    return (c.voiceParticipants.length + screens) > 1;
+  }
+
+  /// Dynamic Discord-style viewport-filling mosaic:
+  /// - 1 tile: large centered theater rectangle + quick invite/dice pills
+  /// - 2 tiles: 50/50 side-by-side (or 50/50 stacked on narrow portrait)
+  /// - 3 tiles: 2 on top + 1 centered on bottom (triangle)
+  /// - 4 tiles: 2x2
+  /// - 5 tiles: 3 on top + 2 centered on bottom
+  /// - N tiles: balanced centered rows adapting smoothly to window & chat width!
+  Widget _buildResponsiveMosaicStage(
     BuildContext context,
     AppController c,
     VoiceDiagnostics diag,
-    List<VoiceParticipant> participants,
+    List<_StageTileEntry> entries,
   ) {
-    if (participants.isEmpty) {
+    if (entries.isEmpty) {
       return const Center(
         child: Text(
           'Conectando participantes à sala...',
@@ -1026,427 +1416,188 @@ class _VoiceStageViewState extends State<VoiceStageView> {
       );
     }
 
-    // Solo in call: Discord-style large 16:9 centered card + companion activity/invite card below!
-    if (participants.length == 1) {
-      return LayoutBuilder(
-        builder: (context, box) {
-          final maxCardW = math.min(640.0, box.maxWidth - 44);
-          final cardH = math.min((box.maxHeight - 86) * 0.56, maxCardW * 0.54).clamp(160.0, 320.0);
-          final promoH = math.min((box.maxHeight - 86) * 0.36, 185.0).clamp(108.0, 185.0);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const padH = 18.0;
+        const padV = 12.0;
+        const gap = 12.0;
+        final isSolo = entries.length == 1;
+        // Reserve 54px underneath when solo so the Convidar/Dados pills sit cleanly below your rectangle
+        final soloButtonsAllowance = (isSolo && box.maxHeight > 260) ? 54.0 : 0.0;
 
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: maxCardW,
-                    height: cardH,
-                    child: _buildTheaterParticipantCard(
-                      context,
-                      c,
-                      diag,
-                      participants.first,
-                      avatarSize: 80,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // Companion stage card + action buttons (like Discord's activity banner + Convidar para voz!)
-                  Container(
-                    width: maxCardW,
-                    height: promoH,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0A1222),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: VoxColors.libertyPurple.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
-                      child: OminiososTopographicBackdrop(
-                        lineOpacity: 0.08,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Image.asset(
-                                  'assets/images/badrolls_logo.png',
-                                  width: 84,
-                                  height: 84,
-                                  fit: BoxFit.contain,
-                                ),
-                                const SizedBox(width: 16),
-                                Flexible(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Mesa pronta para o ritual',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: VoxColors.ominiososCream,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        c.selectedServer != null
-                                            ? 'Chame aliados com o código ${c.selectedServer!.inviteCode} ou abra a bandeja de dados.'
-                                            : 'Abra o chat lateral para rolar dados ou compartilhar links.',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: VoxColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      _StagePillButton(
-                        icon: Icons.person_add_alt_1_rounded,
-                        label: 'Convidar para voz',
-                        onTap: () => _copyInviteToClipboard(context, c),
-                      ),
-                      _StagePillButton(
-                        icon: Icons.casino_rounded,
-                        label: 'Escolher dados RPG',
-                        accentGold: true,
-                        onTap: () {
-                          if (!c.voiceSideChatOpen) {
-                            c.toggleVoiceSideChat();
-                          }
-                          showBadRollsDiceTrayDialog(context, c, forVoiceSideChat: true);
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+        final availW = math.max(120.0, box.maxWidth - padH * 2);
+        final availH =
+            math.max(120.0, box.maxHeight - padV * 2 - soloButtonsAllowance);
+
+        final plan = VoiceStageLayoutSolver.solve(
+          count: entries.length,
+          availWidth: availW,
+          availHeight: availH,
+          gap: gap,
+        );
+
+        final rowWidgets = <Widget>[];
+        int cursor = 0;
+        for (int r = 0; r < plan.rowCounts.length; r++) {
+          final countInRow = plan.rowCounts[r];
+          final slice = entries.sublist(
+            cursor,
+            math.min(entries.length, cursor + countInRow),
           );
-        },
-      );
-    }
+          cursor += countInRow;
 
-    // 2 participants: clean large balanced pair
-    if (participants.length == 2) {
-      return LayoutBuilder(
-        builder: (context, box) {
-          final widePair = box.maxWidth >= 760;
-          if (widePair) {
-            final cardW = math.min(460.0, (box.maxWidth - 60) / 2);
-            final cardH = (cardW * 0.64).clamp(180.0, 320.0);
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: cardW,
-                      height: cardH,
-                      child: _buildTheaterParticipantCard(
-                          context, c, diag, participants[0],
-                          avatarSize: 76),
-                    ),
-                    const SizedBox(width: 14),
-                    SizedBox(
-                      width: cardW,
-                      height: cardH,
-                      child: _buildTheaterParticipantCard(
-                          context, c, diag, participants[1],
-                          avatarSize: 76),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          final cardW = math.min(540.0, box.maxWidth - 40);
-          final cardH = math.min((box.maxHeight - 44) / 2, 250.0).clamp(145.0, 250.0);
-          return Center(
-            child: Column(
+          rowWidgets.add(
+            Row(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(
-                  width: cardW,
-                  height: cardH,
-                  child: _buildTheaterParticipantCard(context, c, diag, participants[0],
-                      avatarSize: 72),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: cardW,
-                  height: cardH,
-                  child: _buildTheaterParticipantCard(context, c, diag, participants[1],
-                      avatarSize: 72),
-                ),
+                for (int i = 0; i < slice.length; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  _buildStageTileCard(
+                    context,
+                    c,
+                    diag,
+                    slice[i],
+                    tileWidth: plan.tileWidth,
+                    tileHeight: plan.tileHeight,
+                  ),
+                ],
               ],
             ),
           );
-        },
-      );
-    }
+        }
 
-    // 3+ participants: responsive 16:9 theater grid
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(22, 18, 22, 12),
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: participants.length <= 4 ? 460 : 340,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: 16 / 10,
-      ),
-      itemCount: participants.length,
-      itemBuilder: (context, idx) => _buildTheaterParticipantCard(
-        context,
-        c,
-        diag,
-        participants[idx],
-        avatarSize: participants.length <= 4 ? 70 : 58,
-      ),
+        final mosaicColumn = Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (int r = 0; r < rowWidgets.length; r++) ...[
+              if (r > 0) const SizedBox(height: gap),
+              rowWidgets[r],
+            ],
+            if (isSolo && soloButtonsAllowance > 0) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  _StagePillButton(
+                    icon: Icons.person_add_alt_1_rounded,
+                    label: 'Convidar para voz',
+                    onTap: () => _copyInviteToClipboard(context, c),
+                  ),
+                  _StagePillButton(
+                    icon: Icons.casino_rounded,
+                    label: 'Escolher dados RPG',
+                    accentGold: true,
+                    onTap: () {
+                      if (!c.voiceSideChatOpen) {
+                        c.toggleVoiceSideChat();
+                      }
+                      showBadRollsDiceTrayDialog(context, c, forVoiceSideChat: true);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ],
+        );
+
+        if (plan.requiresScroll) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+            child: Center(child: mosaicColumn),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+          child: Center(child: mosaicColumn),
+        );
+      },
     );
   }
 
-  Widget _buildCinemaStage(
+  /// Focused Cinema Spotlight when the user clicks to expand a specific Screen Share, Camera, or Participant.
+  Widget _buildFocusedSpotlightStage(
     BuildContext context,
     AppController c,
-    _ActiveVideoFeed spotlight,
-    List<_ActiveVideoFeed> allFeeds,
-    List<VoiceParticipant> participants,
+    VoiceDiagnostics diag,
+    _StageTileEntry focused,
+    List<_StageTileEntry> allEntries,
   ) {
+    final others = allEntries.where((e) => e.id != focused.id).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         children: [
           Expanded(
-            flex: _cinemaExpanded ? 10 : 7,
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: spotlight.isScreen ? VoxColors.crimson : VoxColors.graphiteBorder,
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(11),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RTCVideoView(
-                      spotlight.renderer,
-                      mirror: spotlight.isLocal &&
-                          !spotlight.isScreen &&
-                          c.userPrefs.mirrorLocalCamera,
-                      objectFit: spotlight.isScreen
-                          ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
-                          : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                    ),
+            child: LayoutBuilder(
+              builder: (context, spotBox) => Stack(
+                children: [
+                  _buildStageTileCard(
+                    context,
+                    c,
+                    diag,
+                    focused,
+                    tileWidth: spotBox.maxWidth,
+                    tileHeight: spotBox.maxHeight,
+                    isFocused: true,
+                  ),
+                  if (others.isNotEmpty)
                     Positioned(
-                      left: 12,
-                      top: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (spotlight.isScreen) ...[
-                              Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: VoxColors.crimson,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'AO VIVO',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                            ] else ...[
-                              const Icon(Icons.videocam_rounded,
-                                  size: 15, color: VoxColors.emerald),
-                              const SizedBox(width: 6),
-                            ],
-                            Text(
-                              spotlight.isScreen
-                                  ? 'Tela de ${spotlight.displayName}'
-                                  : 'Câmera de ${spotlight.displayName}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      right: 52,
+                      top: 10,
+                      child: Tooltip(
+                        message: _cinemaHideStrip
+                            ? 'Mostrar tira de participantes'
+                            : 'Tela cheia no palco',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(7),
+                          onTap: () =>
+                              setState(() => _cinemaHideStrip = !_cinemaHideStrip),
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(7),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 12,
-                      top: 12,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (spotlight.isLocal && spotlight.isScreen)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: VoxColors.crimson,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 6),
-                                ),
-                                onPressed: c.stopVoiceScreenShare,
-                                icon: const Icon(Icons.stop_screen_share_rounded, size: 15),
-                                label: const Text('Parar Transmissão',
-                                    style: TextStyle(fontSize: 11)),
-                              ),
-                            ),
-                          IconButton(
-                            tooltip:
-                                _cinemaExpanded ? 'Mostrar participantes' : 'Expandir tela',
-                            style: IconButton.styleFrom(
-                              backgroundColor: Colors.black.withValues(alpha: 0.65),
-                            ),
-                            onPressed: () =>
-                                setState(() => _cinemaExpanded = !_cinemaExpanded),
-                            icon: Icon(
-                              _cinemaExpanded
+                            child: Icon(
+                              _cinemaHideStrip
                                   ? Icons.fullscreen_exit_rounded
                                   : Icons.fullscreen_rounded,
+                              size: 16,
                               color: Colors.white,
-                              size: 20,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
-          if (!_cinemaExpanded) ...[
+          if (!_cinemaHideStrip && others.isNotEmpty) ...[
             const SizedBox(height: 10),
             SizedBox(
-              height: 108,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  ...allFeeds.map((feed) {
-                    final selected = feed.id == spotlight.id;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => setState(() => _selectedSpotlightId = feed.id),
-                        child: Container(
-                          width: 172,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF101726),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: selected
-                                  ? VoxColors.ominiososGold
-                                  : VoxColors.graphiteBorder,
-                              width: selected ? 2 : 1,
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                RTCVideoView(
-                                  feed.renderer,
-                                  mirror: feed.isLocal &&
-                                      !feed.isScreen &&
-                                      c.userPrefs.mirrorLocalCamera,
-                                  objectFit:
-                                      RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                                ),
-                                Positioned(
-                                  left: 6,
-                                  right: 6,
-                                  bottom: 6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.72),
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                    child: Text(
-                                      feed.isScreen
-                                          ? '🖥️ ${feed.displayName}'
-                                          : '📹 ${feed.displayName}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                  ...participants
-                      .where((p) => _cameraRendererFor(c, p.userId) == null)
-                      .map((rawPeer) {
-                    final p = c.resolveVoiceParticipant(rawPeer);
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: SizedBox(
-                        width: 154,
-                        child: _buildTheaterParticipantCard(
-                          context,
-                          c,
-                          c.voiceDiagnostics,
-                          p,
-                          avatarSize: 42,
-                        ),
-                      ),
-                    );
-                  }),
-                ],
+              height: 106,
+              child: Center(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  scrollDirection: Axis.horizontal,
+                  itemCount: others.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (context, idx) => _buildStageTileCard(
+                    context,
+                    c,
+                    diag,
+                    others[idx],
+                    tileWidth: 168,
+                    tileHeight: 106,
+                    inThumbnailStrip: true,
+                  ),
+                ),
               ),
             ),
           ],
@@ -1548,7 +1699,7 @@ void openVoiceParticipantProfile(
       bannerUrl: friend.bannerUrl,
       bannerStyle: friend.bannerStyle,
       profileFlag: friend.profileFlag,
-      avatarFrame: friend.avatarFrame,
+      avatarFrame: friend.profileFlag == '' ? friend.avatarFrame : friend.avatarFrame,
       pronouns: friend.pronouns,
       bio: friend.bio,
       status: friend.status,
