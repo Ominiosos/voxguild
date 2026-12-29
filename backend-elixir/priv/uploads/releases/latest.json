@@ -1,11 +1,15 @@
 {
-    "buildNumber":  14,
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.5.zip",
-    "filename":  "VoxGuild-Windows-v0.8.5.zip",
-    "version":  "0.8.5",
-    "publishedAt":  "2026-12-26T15:58:15.1867633Z",
-    "sha256":  "0f0ff0a97fe6bab3fa12d305ce429ee1f9be57f050eb166445a71cdfa9a0c6de",
-    "releaseNotes":  "v0.8.5: Rota Direta P2P automatica (~15-25 ms entre amigos no Brasil) + Opus 10ms + TCP_NODELAY + medicao real de atraso de 1 via!",
-    "downloadPath":  "/uploads/releases/VoxGuild-Windows-v0.8.5.zip",
-    "sizeBytes":  22601910
+    "version": "0.8.6",
+    "buildNumber": 15,
+    "filename": "VoxGuild-Windows-v0.8.6.zip",
+    "downloadPath": "/uploads/releases/VoxGuild-Windows-v0.8.6.zip",
+    "downloadUrl": "https://voxguild-ominiosos.netlify.app/releases/VoxGuild-Windows-v0.8.6.zip",
+    "sizeBytes": 22102934,
+    "sha256": "fbc6ab5b4fe751d624bab438a5f4b151760082a480a49095112e964c642b5f45",
+    "releaseNotes": "v0.8.6: Amigos (@usuario + Pedir Amizade no perfil), Painel de Efeitos Sonoros na Call (estilo Ratinho + seu audio .mp3/.wav), Chat Lateral da Call, Mobile Android (.apk) e P2P ultrarrapido!",
+    "publishedAt": "2026-12-29T00:11:46.9863259Z",
+    "androidFilename": "VoxGuild-Android-v0.8.6.apk",
+    "androidUrl": "https://github.com/Ominiosos/voxguild/releases/download/v0.8.6/VoxGuild-Android-v0.8.6.apk",
+    "androidSizeBytes": 87044452,
+    "androidSha256": "b1aa55144aebcab2e18369fd16f59ad18b71258701fa1147f52e209d6b1f39d0"
 }

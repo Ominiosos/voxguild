@@ -6,8 +6,12 @@ import '../models/models.dart';
 import '../services/voice_service.dart';
 import '../state/app_controller.dart';
 import 'audio_settings_dialog.dart';
+import 'chat_view.dart';
 import 'common_widgets.dart';
+import 'friends_view.dart';
 import 'screen_share_picker.dart';
+import 'soundboard_dialog.dart';
+import 'user_settings_dialog.dart';
 
 class _ActiveVideoFeed {
   const _ActiveVideoFeed({
@@ -180,6 +184,9 @@ class _VoiceStageViewState extends State<VoiceStageView> {
       autofocus: true,
       onKeyEvent: (event) {
         if (!c.voicePttMode) return;
+        if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+          return;
+        }
         if (event.logicalKey == LogicalKeyboardKey.space) {
           if (event is KeyDownEvent) {
             c.setVoicePttPressed(true);
@@ -190,24 +197,50 @@ class _VoiceStageViewState extends State<VoiceStageView> {
       },
       child: Container(
         color: VoxColors.graphiteDeepest,
-        child: Column(
-          children: [
-            // Header
-            Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compactMobile = constraints.maxWidth < 700;
+            final sideChatPanel = Container(
+              width: compactMobile ? constraints.maxWidth : 368,
+              margin: compactMobile ? EdgeInsets.zero : const EdgeInsets.fromLTRB(0, 10, 10, 10),
               decoration: BoxDecoration(
-                color: VoxColors.graphiteSidebar,
-                border: Border(
-                  bottom: BorderSide(
-                    color: diag.state == VoiceConnectionState.error
-                        ? VoxColors.crimson.withValues(alpha: 0.7)
-                        : VoxColors.graphiteBorder,
-                    width: diag.state == VoiceConnectionState.error ? 1.5 : 1,
-                  ),
+                color: VoxColors.graphiteChat,
+                borderRadius: compactMobile ? BorderRadius.zero : BorderRadius.circular(14),
+                border: Border.all(color: VoxColors.graphiteBorder, width: 1.2),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black38, blurRadius: 20, offset: Offset(-4, 4)),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: compactMobile ? BorderRadius.zero : BorderRadius.circular(13),
+                child: ChatView(
+                  controller: c,
+                  title: widget.channel.name,
+                  subtitle: 'Chat da chamada de voz',
+                  forVoiceSideChat: true,
+                  onCloseSideChat: c.toggleVoiceSideChat,
                 ),
               ),
-              child: Row(
+            );
+
+            final callColumn = Column(
+              children: [
+                // Header
+                Container(
+                  height: 52,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: VoxColors.graphiteSidebar,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: diag.state == VoiceConnectionState.error
+                            ? VoxColors.crimson.withValues(alpha: 0.7)
+                            : VoxColors.graphiteBorder,
+                        width: diag.state == VoiceConnectionState.error ? 1.5 : 1,
+                      ),
+                    ),
+                  ),
+                  child: Row(
                 children: [
                   Icon(style.icon, color: style.fg, size: 20),
                   const SizedBox(width: 8),
@@ -244,11 +277,49 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     ),
                   ),
                   const Spacer(),
-                  TextButton.icon(
-                    onPressed: c.hideVoiceStageToChat,
-                    icon: const Icon(Icons.chat_outlined, size: 16, color: VoxColors.textSecondary),
-                    label: const Text('Ver Chat',
-                        style: TextStyle(color: VoxColors.textSecondary, fontSize: 12)),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor:
+                              c.voiceSideChatOpen ? Colors.white : VoxColors.textPrimary,
+                          backgroundColor: c.voiceSideChatOpen
+                              ? VoxColors.blurple
+                              : VoxColors.graphiteElevated,
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        ),
+                        onPressed: c.toggleVoiceSideChat,
+                        icon: Icon(
+                          c.voiceSideChatOpen ? Icons.forum_rounded : Icons.chat_bubble_outline_rounded,
+                          size: 15,
+                        ),
+                        label: Text(
+                          c.voiceSideChatOpen ? 'Fechar Chat' : 'Ver Chat',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (c.voiceSideChatUnread > 0 && !c.voiceSideChatOpen)
+                        Positioned(
+                          right: -4,
+                          top: -4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: VoxColors.crimson,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '${c.voiceSideChatUnread}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(width: 6),
                   TextButton.icon(
@@ -265,6 +336,40 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                 ],
               ),
             ),
+
+            // Live Soundboard Toast Banner ("🔊 Leruya soltou: 🐭 Rapaz! (Ratinho)")
+            if (c.activeSoundboardEvent != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: VoxColors.amber.withValues(alpha: 0.16),
+                  border: Border(
+                    bottom: BorderSide(color: VoxColors.amber.withValues(alpha: 0.45)),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      c.activeSoundboardEvent!.emoji,
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '🔊 ${c.activeSoundboardEvent!.displayName} tocou: ${c.activeSoundboardEvent!.label}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             if (c.voiceLoopback)
               Container(
@@ -501,6 +606,18 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     },
                   ),
                   _VoiceDockBtn(
+                    icon: Icons.campaign_rounded,
+                    label: 'Efeitos 🐭',
+                    activeAccent: c.activeSoundboardEvent != null,
+                    onTap: () => showSoundboardDialog(context, c),
+                  ),
+                  _VoiceDockBtn(
+                    icon: Icons.forum_outlined,
+                    label: c.voiceSideChatOpen ? 'Chat: ON' : 'Chat da Call',
+                    activeAccent: c.voiceSideChatOpen,
+                    onTap: c.toggleVoiceSideChat,
+                  ),
+                  _VoiceDockBtn(
                     icon: Icons.radio_button_checked_rounded,
                     label: c.voicePttMode ? 'PTT: ON' : 'Ativar PTT',
                     activeAccent: c.voicePttMode,
@@ -527,6 +644,25 @@ class _VoiceStageViewState extends State<VoiceStageView> {
               ),
             ),
           ],
+        );
+
+            if (compactMobile && c.voiceSideChatOpen) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  callColumn,
+                  sideChatPanel,
+                ],
+              );
+            }
+
+            return Row(
+              children: [
+                Expanded(child: callColumn),
+                if (c.voiceSideChatOpen) sideChatPanel,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -733,41 +869,56 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                   }),
                   ...participants
                       .where((p) => _cameraRendererFor(c, p.userId) == null)
-                      .map((p) => Padding(
-                            padding: const EdgeInsets.only(right: 10),
+                      .map((rawPeer) {
+                        final p = c.resolveVoiceParticipant(rawPeer);
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => openVoiceParticipantProfile(context, c, p),
                             child: Container(
                               width: 140,
-                              decoration: BoxDecoration(
-                                color: VoxColors.graphiteSidebar,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: p.speaking && !p.muted
-                                      ? VoxColors.emerald
-                                      : VoxColors.graphiteBorder,
-                                  width: p.speaking && !p.muted ? 2 : 1,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  AvatarWithStatus(
-                                    name: p.displayName,
-                                    colorHex: p.avatarColor,
-                                    size: 42,
-                                    speaking: p.speaking && !p.muted,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    p.displayName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
+                            decoration: BoxDecoration(
+                              color: VoxColors.graphiteSidebar,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: p.speaking && !p.muted
+                                    ? VoxColors.emerald
+                                    : VoxColors.graphiteBorder,
+                                width: p.speaking && !p.muted ? 2 : 1,
                               ),
                             ),
-                          )),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AvatarWithStatus(
+                                  name: p.displayName,
+                                  colorHex: p.avatarColor,
+                                  photoUrl: p.photoUrl,
+                                  avatarFrame: p.avatarFrame,
+                                  size: 44,
+                                  speaking: p.speaking && !p.muted,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  p.displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: VoxColors.fromHex(
+                                      p.roleColor,
+                                      fallback: VoxColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ),
+                        );
+                      }),
                 ],
               ),
             ),
@@ -801,27 +952,33 @@ class _VoiceStageViewState extends State<VoiceStageView> {
       ),
       itemCount: participants.length,
       itemBuilder: (context, idx) {
-        final p = participants[idx];
+        final p = c.resolveVoiceParticipant(participants[idx]);
         final isError =
             diag.state == VoiceConnectionState.error && p.userId == c.currentUser?.id;
         final activelySpeaking =
             !isError && p.speaking && !p.muted && diag.state != VoiceConnectionState.connecting;
+        final isPlayingSb = c.activeSoundboardEvent?.userId == p.userId;
         final camRenderer = _cameraRendererFor(c, p.userId);
 
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          decoration: BoxDecoration(
-            color: VoxColors.graphiteSidebar,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isError
-                  ? VoxColors.crimson
-                  : activelySpeaking
-                      ? VoxColors.emerald
-                      : VoxColors.graphiteBorder,
-              width: (isError || activelySpeaking) ? 2.5 : 1,
+        return InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => openVoiceParticipantProfile(context, c, p),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: BoxDecoration(
+              color: VoxColors.graphiteSidebar,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isError
+                    ? VoxColors.crimson
+                    : isPlayingSb
+                        ? VoxColors.amber
+                        : activelySpeaking
+                            ? VoxColors.emerald
+                            : VoxColors.graphiteBorder,
+                width: (isError || activelySpeaking || isPlayingSb) ? 2.5 : 1,
+              ),
             ),
-          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Stack(
@@ -840,14 +997,16 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                       AvatarWithStatus(
                         name: p.displayName,
                         colorHex: p.avatarColor,
-                        size: 64,
+                        photoUrl: p.photoUrl,
+                        avatarFrame: p.avatarFrame,
+                        size: 66,
                         speaking: activelySpeaking,
                       ),
                       const SizedBox(height: 12),
                       Text(
                         p.displayName,
-                        style: const TextStyle(
-                          color: VoxColors.textPrimary,
+                        style: TextStyle(
+                          color: VoxColors.fromHex(p.roleColor, fallback: VoxColors.textPrimary),
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
@@ -922,10 +1081,132 @@ class _VoiceStageViewState extends State<VoiceStageView> {
               ],
             ),
           ),
+          ),
         );
       },
     );
   }
+}
+
+void openVoiceParticipantProfile(
+  BuildContext context,
+  AppController c,
+  VoiceParticipant p,
+) {
+  final isMe = p.userId == c.currentUser?.id;
+  if (isMe && c.currentUser != null) {
+    final me = c.currentUser!;
+    final myMem = c.myMembership;
+    showUserProfileDialog(
+      context,
+      displayName: p.displayName,
+      globalDisplayName: me.displayName,
+      handle: me.handle,
+      avatarColor: me.avatarColor,
+      photoUrl: myMem?.serverAvatarUrl ?? me.photoUrl,
+      bannerColor: me.bannerColor,
+      bannerUrl: myMem?.serverBannerUrl ?? me.bannerUrl,
+      bannerStyle: me.bannerStyle,
+      profileFlag: me.profileFlag,
+      avatarFrame: me.avatarFrame,
+      pronouns: me.pronouns,
+      bio: me.bio,
+      status: me.status,
+      statusEmoji: me.statusEmoji,
+      customStatus: me.customStatus,
+      roleName: myMem?.roleName,
+      roleColor: myMem?.roleColor,
+      createdAt: me.createdAt,
+      trailingAction: ElevatedButton.icon(
+        onPressed: () {
+          Navigator.pop(context);
+          showUserSettingsDialog(context, c);
+        },
+        icon: const Icon(Icons.edit_outlined, size: 16),
+        label: const Text('Personalizar Meu Perfil'),
+      ),
+    );
+    return;
+  }
+
+  ServerMember? member;
+  for (final m in c.members) {
+    if (m.userId == p.userId) {
+      member = m;
+      break;
+    }
+  }
+
+  if (member != null) {
+    showUserProfileDialog(
+      context,
+      displayName: member.displayName,
+      globalDisplayName: member.globalDisplayName,
+      handle: member.handle,
+      avatarColor: member.avatarColor,
+      photoUrl: member.photoUrl,
+      bannerColor: member.bannerColor,
+      bannerUrl: member.bannerUrl,
+      bannerStyle: member.bannerStyle,
+      profileFlag: member.profileFlag,
+      avatarFrame: member.avatarFrame,
+      pronouns: member.pronouns,
+      bio: member.bio,
+      status: member.status,
+      statusEmoji: member.statusEmoji,
+      customStatus: member.customStatus,
+      roleName: member.roleName,
+      roleColor: member.roleColor,
+      createdAt: member.joinedAt,
+      trailingAction: buildProfileFriendshipActions(
+        context,
+        c,
+        member.userId,
+        member.handle,
+      ),
+    );
+    return;
+  }
+
+  final friend = c.friendshipWith(p.userId)?.user;
+  if (friend != null) {
+    showUserProfileDialog(
+      context,
+      displayName: friend.displayName,
+      handle: friend.handle,
+      avatarColor: friend.avatarColor,
+      photoUrl: friend.photoUrl,
+      bannerColor: friend.bannerColor,
+      bannerUrl: friend.bannerUrl,
+      bannerStyle: friend.bannerStyle,
+      profileFlag: friend.profileFlag,
+      avatarFrame: friend.avatarFrame,
+      pronouns: friend.pronouns,
+      bio: friend.bio,
+      status: friend.status,
+      statusEmoji: friend.statusEmoji,
+      customStatus: friend.customStatus,
+      createdAt: friend.createdAt,
+      trailingAction: buildProfileFriendshipActions(
+        context,
+        c,
+        friend.id,
+        friend.handle,
+      ),
+    );
+    return;
+  }
+
+  showUserProfileDialog(
+    context,
+    displayName: p.displayName,
+    handle: p.displayName.toLowerCase().replaceAll(RegExp(r'\s+'), ''),
+    avatarColor: p.avatarColor,
+    photoUrl: p.photoUrl,
+    avatarFrame: p.avatarFrame,
+    roleColor: p.roleColor,
+    trailingAction: buildProfileFriendshipActions(context, c, p.userId, ''),
+  );
 }
 
 class _VoiceDockBtn extends StatelessWidget {

@@ -12,10 +12,13 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/realtime_client.dart';
 import '../services/sound_effects.dart';
+import '../services/soundboard_service.dart';
 import '../services/update_service.dart';
 import '../services/voice_service.dart';
 
 enum ActiveSection { server, dms }
+
+enum FriendsTab { online, all, pending, blocked, add }
 
 enum AlertSeverity { error, warning, info }
 
@@ -116,8 +119,9 @@ class AppController extends ChangeNotifier {
       },
       onParticipantsUpdated: (list) {
         if (activeVoiceChannel != null) {
-          voiceParticipants = list;
-          voiceRoomsByChannel[activeVoiceChannel!.id] = list;
+          final enriched = list.map(resolveVoiceParticipant).toList();
+          voiceParticipants = enriched;
+          voiceRoomsByChannel[activeVoiceChannel!.id] = enriched;
           notifyListeners();
         }
       },
@@ -149,6 +153,7 @@ class AppController extends ChangeNotifier {
         _syncMyVoiceStateToPhoenix();
         notifyListeners();
       },
+      onSoundboardPlayed: _handleIncomingSoundboard,
     );
   }
 
@@ -185,7 +190,89 @@ class AppController extends ChangeNotifier {
 
   List<DmThread> dmThreads = [];
   DmThread? selectedDm;
+  bool viewingFriendsHub = true;
+  FriendsTab activeFriendsTab = FriendsTab.online;
+  List<FriendshipEntry> friends = [];
+  List<FriendshipEntry> incomingFriendRequests = [];
+  List<FriendshipEntry> outgoingFriendRequests = [];
+  List<FriendshipEntry> blockedUsers = [];
   List<CustomEmojiAsset> customAssets = [];
+
+  int get pendingFriendsCount => incomingFriendRequests.length;
+
+  List<FriendshipEntry> get onlineFriends =>
+      friends.where((f) => f.user.status != PresenceStatus.offline).toList();
+
+  FriendshipEntry? friendshipWith(String userId) {
+    for (final f in friends) {
+      if (f.user.id == userId) return f;
+    }
+    for (final f in incomingFriendRequests) {
+      if (f.user.id == userId) return f;
+    }
+    for (final f in outgoingFriendRequests) {
+      if (f.user.id == userId) return f;
+    }
+    for (final f in blockedUsers) {
+      if (f.user.id == userId) return f;
+    }
+    return null;
+  }
+
+  String relationWith(String userId) {
+    if (userId.isEmpty) return 'NONE';
+    if (userId == currentUser?.id) return 'SELF';
+    return friendshipWith(userId)?.relation ?? 'NONE';
+  }
+
+  /// Resolves live customized avatar photo, ornate frame, nickname, and role color
+  /// for any voice room participant so call tiles & sidebar bubbles always stay personalized.
+  VoiceParticipant resolveVoiceParticipant(VoiceParticipant p) {
+    ServerMember? mem;
+    for (final m in members) {
+      if (m.userId == p.userId) {
+        mem = m;
+        break;
+      }
+    }
+    final isMe = p.userId == currentUser?.id;
+    final friendUser = friendshipWith(p.userId)?.user;
+
+    final resolvedPhoto = (mem?.photoUrl != null && mem!.photoUrl!.isNotEmpty)
+        ? mem.photoUrl
+        : (isMe && currentUser?.photoUrl != null && currentUser!.photoUrl!.isNotEmpty)
+            ? currentUser!.photoUrl
+            : (friendUser?.photoUrl != null && friendUser!.photoUrl!.isNotEmpty)
+                ? friendUser.photoUrl
+                : p.photoUrl;
+
+    final resolvedFrame = (mem != null && mem.avatarFrame.isNotEmpty && mem.avatarFrame != 'none')
+        ? mem.avatarFrame
+        : (isMe && currentUser != null && currentUser!.avatarFrame != 'none')
+            ? currentUser!.avatarFrame
+            : (friendUser != null && friendUser.avatarFrame != 'none')
+                ? friendUser.avatarFrame
+                : p.avatarFrame;
+
+    final resolvedColor = mem?.avatarColor ??
+        (isMe ? currentUser?.avatarColor : null) ??
+        friendUser?.avatarColor ??
+        p.avatarColor;
+
+    final resolvedName = (mem != null && mem.displayName.trim().isNotEmpty)
+        ? mem.displayName
+        : (isMe && currentUser != null ? currentUser!.displayName : p.displayName);
+
+    final resolvedRoleColor = mem?.roleColor ?? p.roleColor;
+
+    return p.copyWith(
+      displayName: resolvedName,
+      avatarColor: resolvedColor,
+      photoUrl: resolvedPhoto,
+      avatarFrame: resolvedFrame,
+      roleColor: resolvedRoleColor,
+    );
+  }
 
   List<CustomEmojiAsset> get customEmojis =>
       customAssets.where((a) => a.kind == 'EMOJI').toList();
@@ -206,6 +293,18 @@ class AppController extends ChangeNotifier {
     state: VoiceConnectionState.disconnected,
     headline: '',
   );
+
+  // Voice Channel Dedicated Side-Chat ("Chat da Call" rectangular right drawer)
+  bool voiceSideChatOpen = false;
+  int voiceSideChatUnread = 0;
+  List<ChatMessage> voiceChatMessages = [];
+  ChatMessage? voiceChatReplyingTo;
+  String? voiceChatTypingLabel;
+  Timer? _voiceTypingClearTimer;
+
+  // Live Soundboard event toast
+  ActiveSoundboardEvent? activeSoundboardEvent;
+  Timer? _soundboardClearTimer;
 
   VoiceConnectionState get voiceState => voiceDiagnostics.state;
   String get voiceStatusLabel => voiceDiagnostics.headline;
@@ -455,6 +554,11 @@ class AppController extends ChangeNotifier {
     selectedChannel = null;
     dmThreads = [];
     selectedDm = null;
+    viewingFriendsHub = true;
+    friends = [];
+    incomingFriendRequests = [];
+    outgoingFriendRequests = [];
+    blockedUsers = [];
     customAssets = [];
     messages = [];
     final prefs = await SharedPreferences.getInstance();
@@ -525,6 +629,11 @@ class AppController extends ChangeNotifier {
     selectedChannel = null;
     dmThreads = [];
     selectedDm = null;
+    viewingFriendsHub = true;
+    friends = [];
+    incomingFriendRequests = [];
+    outgoingFriendRequests = [];
+    blockedUsers = [];
     customAssets = [];
     messages = [];
     notifyListeners();
@@ -579,10 +688,12 @@ class AppController extends ChangeNotifier {
         api.listServers(),
         api.listDmThreads(),
         api.listCustomAssets().catchError((_) => <CustomEmojiAsset>[]),
+        api.getFriendsOverview().catchError((_) => const FriendsOverview()),
       ]);
       servers = results[0] as List<VoxServer>;
       dmThreads = results[1] as List<DmThread>;
       customAssets = results[2] as List<CustomEmojiAsset>;
+      _applyFriendsOverview(results[3] as FriendsOverview);
       if (selectedServer == null && servers.isNotEmpty) {
         await selectServer(servers.first);
       } else {
@@ -590,6 +701,92 @@ class AppController extends ChangeNotifier {
       }
     } catch (e) {
       reportError('Falha ao carregar servidores', e, onRetry: refreshHome);
+    }
+  }
+
+  void _applyFriendsOverview(FriendsOverview overview) {
+    friends = overview.friends;
+    incomingFriendRequests = overview.incomingRequests;
+    outgoingFriendRequests = overview.outgoingRequests;
+    blockedUsers = overview.blocked;
+  }
+
+  Future<void> refreshFriends() async {
+    try {
+      final overview = await api.getFriendsOverview();
+      _applyFriendsOverview(overview);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> openFriendsHub([FriendsTab? tab]) async {
+    if (selectedChannel != null) {
+      _realtime.leaveTopic('channel:${selectedChannel!.id}');
+    }
+    if (selectedDm != null) {
+      _realtime.leaveTopic('dm:${selectedDm!.id}');
+      selectedDm = null;
+    }
+    activeSection = ActiveSection.dms;
+    viewingVoiceStage = false;
+    viewingFriendsHub = true;
+    if (tab != null) {
+      activeFriendsTab = tab;
+    }
+    notifyListeners();
+    await Future.wait([
+      refreshFriends(),
+      api.listDmThreads().then((list) => dmThreads = list).catchError((_) => <DmThread>[]),
+    ]);
+    notifyListeners();
+  }
+
+  void setFriendsTab(FriendsTab tab) {
+    activeFriendsTab = tab;
+    viewingFriendsHub = true;
+    notifyListeners();
+  }
+
+  Future<String> sendFriendRequest({String? handle, String? userId}) async {
+    final res = await api.sendFriendRequest(handle: handle, userId: userId);
+    await refreshFriends();
+    if (res.status == 'ACCEPTED') {
+      return 'Vocês agora são amigos! 🎉';
+    }
+    if (res.status == 'ALREADY_FRIENDS') {
+      return 'Vocês já são amigos!';
+    }
+    if (res.status == 'ALREADY_SENT') {
+      return 'Pedido de amizade já estava pendente.';
+    }
+    return 'Pedido de amizade enviado para @${res.entry.user.handle}!';
+  }
+
+  Future<void> acceptFriendRequest(String friendshipId) async {
+    try {
+      await api.acceptFriendRequest(friendshipId);
+      SoundEffects.instance.play(VoxSound.join);
+      await refreshFriends();
+    } catch (e) {
+      reportError('Não foi possível aceitar o pedido de amizade', e);
+    }
+  }
+
+  Future<void> removeOrDeclineFriendship(String friendshipId) async {
+    try {
+      await api.removeOrDeclineFriendship(friendshipId);
+      await refreshFriends();
+    } catch (e) {
+      reportError('Não foi possível atualizar a amizade', e);
+    }
+  }
+
+  Future<void> blockUserAccount(String userId) async {
+    try {
+      await api.blockUser(userId);
+      await refreshFriends();
+    } catch (e) {
+      reportError('Não foi possível bloquear o usuário', e);
     }
   }
 
@@ -695,15 +892,17 @@ class AppController extends ChangeNotifier {
     }
     activeSection = ActiveSection.dms;
     viewingVoiceStage = false;
+    viewingFriendsHub = true;
+    selectedDm = null;
+    notifyListeners();
     try {
-      dmThreads = await api.listDmThreads();
-      if (selectedDm == null && dmThreads.isNotEmpty) {
-        await selectDmThread(dmThreads.first);
-      } else {
-        notifyListeners();
-      }
+      await Future.wait([
+        api.listDmThreads().then((t) => dmThreads = t),
+        refreshFriends(),
+      ]);
+      notifyListeners();
     } catch (e) {
-      reportError('Falha ao carregar mensagens diretas', e, onRetry: openDmSection);
+      reportError('Falha ao carregar Amigos e DMs', e, onRetry: openDmSection);
     }
   }
 
@@ -713,6 +912,7 @@ class AppController extends ChangeNotifier {
     }
     activeSection = ActiveSection.dms;
     viewingVoiceStage = false;
+    viewingFriendsHub = false;
     selectedDm = thread;
     replyingTo = null;
     notifyListeners();
@@ -1004,6 +1204,13 @@ class AppController extends ChangeNotifier {
     );
     if (selectedServer?.id == serverId) {
       members = members.map((m) => m.userId == updated.userId ? updated : m).toList();
+      voiceParticipants = voiceParticipants
+          .map((p) => p.userId == updated.userId ? resolveVoiceParticipant(p) : p)
+          .toList();
+      voiceRoomsByChannel.updateAll(
+        (_, list) =>
+            list.map((p) => p.userId == updated.userId ? resolveVoiceParticipant(p) : p).toList(),
+      );
       messages = messages.map((msg) {
         if (msg.authorId == updated.userId) {
           return ChatMessage(
@@ -1144,6 +1351,21 @@ class AppController extends ChangeNotifier {
       );
     }
 
+    friends = friends.map((f) => f.user.id == u.id ? f.copyWithUser(u) : f).toList();
+    incomingFriendRequests = incomingFriendRequests
+        .map((f) => f.user.id == u.id ? f.copyWithUser(u) : f)
+        .toList();
+    outgoingFriendRequests = outgoingFriendRequests
+        .map((f) => f.user.id == u.id ? f.copyWithUser(u) : f)
+        .toList();
+
+    voiceParticipants = voiceParticipants
+        .map((p) => p.userId == u.id ? resolveVoiceParticipant(p) : p)
+        .toList();
+    voiceRoomsByChannel.updateAll(
+      (_, list) => list.map((p) => p.userId == u.id ? resolveVoiceParticipant(p) : p).toList(),
+    );
+
     messages = messages.map((msg) {
       if (msg.authorId == u.id) {
         return ChatMessage(
@@ -1178,6 +1400,9 @@ class AppController extends ChangeNotifier {
     final prevCh = activeVoiceChannel;
     if (prevCh != null && prevCh.id != channel.id) {
       _realtime.leaveTopic('voice:${prevCh.id}');
+      if (selectedChannel?.id != prevCh.id) {
+        _realtime.leaveTopic('channel:${prevCh.id}');
+      }
       final meId = currentUser?.id;
       if (meId != null && voiceRoomsByChannel.containsKey(prevCh.id)) {
         voiceRoomsByChannel[prevCh.id] =
@@ -1187,17 +1412,34 @@ class AppController extends ChangeNotifier {
 
     activeVoiceChannel = channel;
     viewingVoiceStage = true;
+    voiceChatMessages = [];
+    voiceChatReplyingTo = null;
+    voiceChatTypingLabel = null;
+    voiceSideChatUnread = 0;
     final initialMe = currentUser != null
-        ? VoiceParticipant(
+        ? resolveVoiceParticipant(VoiceParticipant(
             userId: currentUser!.id,
             displayName: currentUser!.displayName,
             avatarColor: currentUser!.avatarColor,
+            photoUrl: currentUser!.photoUrl,
+            avatarFrame: currentUser!.avatarFrame,
             roleColor: myMembership?.roleColor,
-          )
+          ))
         : null;
     voiceParticipants = [if (initialMe != null) initialMe];
     voiceRoomsByChannel[channel.id] = voiceParticipants;
     notifyListeners();
+
+    // Join the Voice Channel's dedicated persistent text chat topic in background
+    _realtime.joinTopic('channel:${channel.id}');
+    unawaited(
+      api.listMessages(channel.id).then((msgs) {
+        if (activeVoiceChannel?.id == channel.id) {
+          voiceChatMessages = msgs;
+          notifyListeners();
+        }
+      }).catchError((_) {}),
+    );
 
     try {
       final session = await api.issueVoiceToken(channel.id);
@@ -1252,6 +1494,9 @@ class AppController extends ChangeNotifier {
 
     if (oldCh != null) {
       _realtime.leaveTopic('voice:${oldCh.id}');
+      if (selectedChannel?.id != oldCh.id) {
+        _realtime.leaveTopic('channel:${oldCh.id}');
+      }
       final meId = currentUser?.id;
       if (meId != null && voiceRoomsByChannel.containsKey(oldCh.id)) {
         voiceRoomsByChannel[oldCh.id] =
@@ -1261,6 +1506,12 @@ class AppController extends ChangeNotifier {
 
     activeVoiceChannel = null;
     viewingVoiceStage = false;
+    voiceSideChatOpen = false;
+    voiceSideChatUnread = 0;
+    voiceChatMessages = [];
+    voiceChatReplyingTo = null;
+    voiceChatTypingLabel = null;
+    activeSoundboardEvent = null;
     voiceParticipants = [];
     voiceDiagnostics = const VoiceDiagnostics(
       state: VoiceConnectionState.disconnected,
@@ -1366,6 +1617,199 @@ class AppController extends ChangeNotifier {
     _syncMyVoiceStateToPhoenix();
   }
 
+  // ==============================
+  // Voice Channel Side-Chat & Soundboard
+  // ==============================
+
+  void toggleVoiceSideChat() {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    voiceSideChatOpen = !voiceSideChatOpen;
+    if (voiceSideChatOpen) {
+      voiceSideChatUnread = 0;
+      _realtime.joinTopic('channel:${ch.id}');
+      unawaited(
+        api.listMessages(ch.id).then((msgs) {
+          if (activeVoiceChannel?.id == ch.id) {
+            voiceChatMessages = msgs;
+            notifyListeners();
+          }
+        }).catchError((_) {}),
+      );
+    }
+    notifyListeners();
+  }
+
+  void setVoiceChatReplyTarget(ChatMessage? msg) {
+    voiceChatReplyingTo = msg;
+    notifyListeners();
+  }
+
+  void sendVoiceChatTyping() {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    _realtime.push('channel:${ch.id}', 'typing', {});
+  }
+
+  Future<void> sendVoiceChatMessage(
+    String text, {
+    Uint8List? imageBytes,
+    String? imageName,
+  }) async {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    try {
+      String? uploadedUrl;
+      if (imageBytes != null && imageName != null) {
+        uploadedUrl = await api.uploadImageBytes(imageBytes, imageName);
+      }
+      final trimmed = text.trim();
+      if (trimmed.isEmpty && uploadedUrl == null) return;
+      final replyId = voiceChatReplyingTo?.id;
+      voiceChatReplyingTo = null;
+      final msg = await api.sendMessage(
+        channelId: ch.id,
+        content: trimmed,
+        imageUrl: uploadedUrl,
+        replyToMessageId: replyId,
+      );
+      _upsertVoiceChatMessage(msg);
+      notifyListeners();
+    } catch (e) {
+      reportError('Falha ao enviar mensagem no chat da chamada', e);
+      rethrow;
+    }
+  }
+
+  Future<void> sendVoiceChatExistingMedia(String mediaUrl, {String caption = ''}) async {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    final replyId = voiceChatReplyingTo?.id;
+    voiceChatReplyingTo = null;
+    final msg = await api.sendMessage(
+      channelId: ch.id,
+      content: caption.trim(),
+      imageUrl: mediaUrl,
+      replyToMessageId: replyId,
+    );
+    _upsertVoiceChatMessage(msg);
+    notifyListeners();
+  }
+
+  Future<void> toggleVoiceChatReaction(String messageId, String emoji) async {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    try {
+      final updated = await api.toggleReaction(ch.id, messageId, emoji);
+      _upsertVoiceChatMessage(updated);
+      notifyListeners();
+    } catch (e) {
+      reportError('Falha ao reagir no chat da chamada', e);
+    }
+  }
+
+  Future<void> deleteVoiceChatMessage(String messageId) async {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    try {
+      await api.deleteMessage(ch.id, messageId);
+      voiceChatMessages = voiceChatMessages.where((m) => m.id != messageId).toList();
+      notifyListeners();
+    } catch (e) {
+      reportError('Não foi possível excluir a mensagem', e);
+    }
+  }
+
+  void _upsertVoiceChatMessage(ChatMessage msg) {
+    final idx = voiceChatMessages.indexWhere((m) => m.id == msg.id);
+    if (idx >= 0) {
+      voiceChatMessages = [...voiceChatMessages]..[idx] = msg;
+    } else {
+      voiceChatMessages = [...voiceChatMessages, msg];
+    }
+  }
+
+  Future<void> triggerSoundboardClip(SoundboardClip clip) async {
+    final me = currentUser;
+    if (me == null || activeVoiceChannel == null) return;
+
+    if (!_voice.deafened) {
+      unawaited(
+        SoundboardService.instance.playClip(
+          presetId: clip.presetId,
+          audioBase64: clip.audioBase64,
+          ext: clip.ext,
+          volume: _voice.prefs.outputVolume,
+        ),
+      );
+    }
+
+    _showSoundboardBanner(
+      userId: me.id,
+      displayName: me.displayName,
+      emoji: clip.emoji,
+      label: clip.label,
+    );
+
+    _voice.sendSoundboardSignal({
+      'soundId': clip.id,
+      'emoji': clip.emoji,
+      'label': clip.label,
+      if (clip.presetId != null) 'presetId': clip.presetId,
+      if (clip.ext != null) 'ext': clip.ext,
+      if (clip.audioBase64 != null) 'audioBase64': clip.audioBase64,
+    });
+  }
+
+  void _handleIncomingSoundboard(Map<String, dynamic> payload) {
+    final uid = payload['userId']?.toString() ?? '';
+    final name = payload['displayName']?.toString() ?? 'Participante';
+    final emoji = payload['emoji']?.toString() ?? '🔊';
+    final label = payload['label']?.toString() ?? 'Efeito sonoro';
+    final presetId = payload['presetId']?.toString();
+    final ext = payload['ext']?.toString();
+    final audioB64 = payload['audioBase64']?.toString();
+
+    if (!_voice.deafened) {
+      unawaited(
+        SoundboardService.instance.playClip(
+          presetId: presetId,
+          audioBase64: audioB64,
+          ext: ext,
+          volume: _voice.prefs.outputVolume,
+        ),
+      );
+    }
+
+    _showSoundboardBanner(
+      userId: uid,
+      displayName: name,
+      emoji: emoji,
+      label: label,
+    );
+  }
+
+  void _showSoundboardBanner({
+    required String userId,
+    required String displayName,
+    required String emoji,
+    required String label,
+  }) {
+    activeSoundboardEvent = ActiveSoundboardEvent(
+      userId: userId,
+      displayName: displayName,
+      emoji: emoji,
+      label: label,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _soundboardClearTimer?.cancel();
+    _soundboardClearTimer = Timer(const Duration(milliseconds: 3200), () {
+      activeSoundboardEvent = null;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
   void _syncMyVoiceStateToPhoenix() {
     final ch = activeVoiceChannel;
     final me = currentUser;
@@ -1408,31 +1852,89 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (topic == 'presence:lobby' && event == 'friendship_updated') {
+      final myId = currentUser?.id;
+      final actorId = payload['actorId']?.toString();
+      final targetId = payload['targetId']?.toString();
+      if (myId != null && (actorId == myId || targetId == myId)) {
+        final action = payload['action']?.toString();
+        if (action == 'request_sent' && targetId == myId && userPrefs.messageSoundEnabled) {
+          SoundEffects.instance.play(VoxSound.message);
+        } else if (action == 'request_accepted' && actorId != myId) {
+          SoundEffects.instance.play(VoxSound.join);
+        }
+        unawaited(refreshFriends());
+      }
+      return;
+    }
     if (topic.startsWith('channel:') || topic.startsWith('dm:')) {
+      final isChannelTopic = topic.startsWith('channel:');
+      final topicChannelId = isChannelTopic ? topic.substring('channel:'.length) : '';
+      final isVoiceChat =
+          isChannelTopic && activeVoiceChannel != null && activeVoiceChannel!.id == topicChannelId;
+      final isMainChat = (!isChannelTopic && activeSection == ActiveSection.dms &&
+              selectedDm != null &&
+              topic == 'dm:${selectedDm!.id}') ||
+          (isChannelTopic && selectedChannel?.id == topicChannelId);
+
       if (event == 'message_created' || event == 'message_updated') {
         final incoming = ChatMessage.fromJson(payload);
-        final isNew = !messages.any((m) => m.id == incoming.id);
-        _upsertMessage(incoming);
-        if (event == 'message_created' &&
-            isNew &&
-            incoming.authorId != currentUser?.id &&
+        bool playChime = false;
+
+        if (isVoiceChat) {
+          final isNewVoice = !voiceChatMessages.any((m) => m.id == incoming.id);
+          _upsertVoiceChatMessage(incoming);
+          if (event == 'message_created' && isNewVoice && incoming.authorId != currentUser?.id) {
+            if (!voiceSideChatOpen) {
+              voiceSideChatUnread++;
+            }
+            playChime = true;
+          }
+        }
+
+        if (isMainChat) {
+          final isNewMain = !messages.any((m) => m.id == incoming.id);
+          _upsertMessage(incoming);
+          if (event == 'message_created' && isNewMain && incoming.authorId != currentUser?.id) {
+            playChime = true;
+          }
+        }
+
+        if (playChime &&
             userPrefs.messageSoundEnabled &&
             currentUser?.status != PresenceStatus.dnd) {
           SoundEffects.instance.play(VoxSound.message);
         }
-        notifyListeners();
+        if (isVoiceChat || isMainChat) {
+          notifyListeners();
+        }
       } else if (event == 'message_deleted') {
         final id = payload['id']?.toString();
-        messages = messages.where((m) => m.id != id).toList();
+        if (isVoiceChat) {
+          voiceChatMessages = voiceChatMessages.where((m) => m.id != id).toList();
+        }
+        if (isMainChat) {
+          messages = messages.where((m) => m.id != id).toList();
+        }
         notifyListeners();
       } else if (event == 'user_typing') {
         final name = payload['displayName']?.toString() ?? 'Alguém';
-        typingLabel = '$name está digitando...';
-        _typingClearTimer?.cancel();
-        _typingClearTimer = Timer(const Duration(seconds: 3), () {
-          typingLabel = null;
-          notifyListeners();
-        });
+        if (isVoiceChat) {
+          voiceChatTypingLabel = '$name está digitando...';
+          _voiceTypingClearTimer?.cancel();
+          _voiceTypingClearTimer = Timer(const Duration(seconds: 3), () {
+            voiceChatTypingLabel = null;
+            notifyListeners();
+          });
+        }
+        if (isMainChat) {
+          typingLabel = '$name está digitando...';
+          _typingClearTimer?.cancel();
+          _typingClearTimer = Timer(const Duration(seconds: 3), () {
+            typingLabel = null;
+            notifyListeners();
+          });
+        }
         notifyListeners();
       }
     } else if (topic.startsWith('server:')) {
@@ -1468,17 +1970,38 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       } else if (event == 'voice_room_updated') {
         final cid = payload['channelId']?.toString() ?? payload['channel_id']?.toString();
+        if (!payload.containsKey('participants')) return;
         final list = (payload['participants'] as List<dynamic>? ?? [])
-            .map((e) => VoiceParticipant.fromJson(e as Map<String, dynamic>))
+            .map((e) => resolveVoiceParticipant(
+                  VoiceParticipant.fromJson(e as Map<String, dynamic>),
+                ))
             .toList();
         if (cid != null) {
-          // If we already left this channel locally, filter out stale self record
-          final filtered = (activeVoiceChannel?.id != cid && currentUser != null)
-              ? list.where((p) => p.userId != currentUser!.id).toList()
-              : list;
-          voiceRoomsByChannel[cid] = filtered;
-          if (activeVoiceChannel?.id == cid && filtered.isNotEmpty) {
-            voiceParticipants = filtered;
+          // While actively connected to this channel's Go SFU, NEVER let a partial
+          // Phoenix presence snapshot delete live WebRTC participants (fixes disappearing bubble bug!).
+          if (activeVoiceChannel?.id == cid && _voice.connected) {
+            final byId = <String, VoiceParticipant>{
+              for (final p in voiceParticipants) p.userId: resolveVoiceParticipant(p),
+            };
+            for (final incoming in list) {
+              final existing = byId[incoming.userId];
+              if (existing != null) {
+                byId[incoming.userId] = resolveVoiceParticipant(existing.copyWith(
+                  photoUrl: incoming.photoUrl ?? existing.photoUrl,
+                  avatarFrame: incoming.avatarFrame != 'none'
+                      ? incoming.avatarFrame
+                      : existing.avatarFrame,
+                  roleColor: incoming.roleColor ?? existing.roleColor,
+                ));
+              }
+            }
+            voiceParticipants = byId.values.toList();
+            voiceRoomsByChannel[cid] = voiceParticipants;
+          } else {
+            final filtered = (activeVoiceChannel?.id != cid && currentUser != null)
+                ? list.where((p) => p.userId != currentUser!.id).toList()
+                : list;
+            voiceRoomsByChannel[cid] = filtered;
           }
           notifyListeners();
         }
@@ -1492,27 +2015,41 @@ class AppController extends ChangeNotifier {
         payload.forEach((_, v) {
           if (v is Map<String, dynamic> && v['metas'] is List && (v['metas'] as List).isNotEmpty) {
             final meta = (v['metas'] as List).first;
-            if (meta is Map<String, dynamic>) list.add(VoiceParticipant.fromJson(meta));
+            if (meta is Map<String, dynamic>) {
+              list.add(resolveVoiceParticipant(VoiceParticipant.fromJson(meta)));
+            }
           }
         });
         if (list.isNotEmpty) {
-          voiceParticipants = list;
-          voiceRoomsByChannel[cid] = list;
+          if (_voice.connected && voiceParticipants.isNotEmpty) {
+            final merged = <String, VoiceParticipant>{
+              for (final p in voiceParticipants) p.userId: resolveVoiceParticipant(p),
+            };
+            for (final inc in list) {
+              merged.putIfAbsent(inc.userId, () => inc);
+            }
+            voiceParticipants = merged.values.toList();
+          } else {
+            voiceParticipants = list;
+          }
+          voiceRoomsByChannel[cid] = voiceParticipants;
           notifyListeners();
         }
       } else if (event == 'participant_state') {
         final uid = payload['userId']?.toString();
         voiceParticipants = voiceParticipants.map((p) {
           if (p.userId == uid) {
-            return p.copyWith(
+            return resolveVoiceParticipant(p.copyWith(
               muted: payload['muted'] as bool?,
               deafened: payload['deafened'] as bool?,
               speaking: payload['speaking'] as bool?,
               pttMode: payload['pttMode'] as bool?,
               cameraOn: payload['cameraOn'] as bool?,
               screenSharing: payload['screenSharing'] as bool?,
-              audioLevel: (payload['audioLevel'] is num) ? (payload['audioLevel'] as num).toInt() : null,
-            );
+              audioLevel: (payload['audioLevel'] is num)
+                  ? (payload['audioLevel'] as num).toInt()
+                  : null,
+            ));
           }
           return p;
         }).toList();

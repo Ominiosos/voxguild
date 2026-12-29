@@ -168,6 +168,8 @@ class VoiceService {
   List<Map<String, dynamic>> _activeIceServers = const [];
   final Map<String, _DirectP2PLink> _p2pLinks = {};
   final List<VoiceParticipant> _knownParticipants = [];
+  Completer<void>? _localMicReadyCompleter;
+  Timer? _p2pWatchdogTimer;
 
   // Local UDP <-> Binary WebSocket bridge so WebRTC DTLS-SRTP media traverses
   // cloud HTTPS/WSS reverse proxies (Render Free port 443) and symmetric CGNATs.
@@ -201,6 +203,7 @@ class VoiceService {
   final void Function(int level, bool speaking)? onLocalAudioActivity;
   final void Function()? onVideoStreamsChanged;
   final void Function(String type, Map<String, dynamic> payload)? onNettestEvent;
+  final void Function(Map<String, dynamic> payload)? onSoundboardPlayed;
 
   VoiceService({
     this.onParticipantsUpdated,
@@ -208,6 +211,7 @@ class VoiceService {
     this.onLocalAudioActivity,
     this.onVideoStreamsChanged,
     this.onNettestEvent,
+    this.onSoundboardPlayed,
   });
 
   bool get connected =>
@@ -722,6 +726,7 @@ class VoiceService {
       final wsConnectTimeout =
           isLocalHost ? const Duration(seconds: 6) : const Duration(seconds: 45);
       _mediaConnectedCompleter = Completer<void>();
+      _localMicReadyCompleter = Completer<void>();
 
       WebSocketChannel ws;
       try {
@@ -763,8 +768,13 @@ class VoiceService {
       final iceServers = session.iceServers.isNotEmpty
           ? session.iceServers
           : <Map<String, dynamic>>[
-              {'urls': 'stun:stun.l.google.com:19302'},
-              {'urls': 'stun:stun.cloudflare.com:3478'},
+              {
+                'urls': [
+                  'stun:stun.cloudflare.com:3478',
+                  'stun:stun.l.google.com:19302',
+                  'stun:stun1.l.google.com:19302',
+                ],
+              },
             ];
       _activeIceServers = iceServers;
 
@@ -874,10 +884,16 @@ class VoiceService {
             'Não foi possível acessar seu microfone. Abra "Configurar Áudio" para escolher o microfone correto. (${_cleanError(micErr)})';
       }
 
+      if (_localMicReadyCompleter != null && !_localMicReadyCompleter!.isCompleted) {
+        _localMicReadyCompleter!.complete();
+      }
+
       _applyMicEnabled();
       await _sendOffer();
       _startPingLoop();
       _startMicMeterLoop(gen);
+      _startP2PWatchdogLoop(gen);
+      unawaited(_syncDirectP2PMesh(gen));
 
       if (micWarning != null) {
         _emit(
@@ -1123,12 +1139,34 @@ class VoiceService {
           break;
         case 'participant_state':
           if (payload is Map<String, dynamic>) {
-            final p = VoiceParticipant.fromJson(payload);
-            final idx = _knownParticipants.indexWhere((x) => x.userId == p.userId);
+            final uid = payload['userId']?.toString() ?? '';
+            if (uid.isEmpty) break;
+            final idx = _knownParticipants.indexWhere((x) => x.userId == uid);
             if (idx >= 0) {
-              _knownParticipants[idx] = p;
+              final cur = _knownParticipants[idx];
+              _knownParticipants[idx] = cur.copyWith(
+                displayName: payload['displayName']?.toString(),
+                avatarColor: payload['avatarColor']?.toString(),
+                photoUrl: payload['photoUrl']?.toString() ?? cur.photoUrl,
+                avatarFrame: payload['avatarFrame']?.toString() ?? cur.avatarFrame,
+                roleColor: payload['roleColor']?.toString() ?? cur.roleColor,
+                muted: payload['muted'] is bool ? payload['muted'] as bool : cur.muted,
+                deafened:
+                    payload['deafened'] is bool ? payload['deafened'] as bool : cur.deafened,
+                speaking:
+                    payload['speaking'] is bool ? payload['speaking'] as bool : cur.speaking,
+                pttMode: payload['pttMode'] is bool ? payload['pttMode'] as bool : cur.pttMode,
+                cameraOn:
+                    payload['cameraOn'] is bool ? payload['cameraOn'] as bool : cur.cameraOn,
+                screenSharing: payload['screenSharing'] is bool
+                    ? payload['screenSharing'] as bool
+                    : cur.screenSharing,
+                audioLevel: (payload['audioLevel'] is num)
+                    ? (payload['audioLevel'] as num).toInt()
+                    : cur.audioLevel,
+              );
             } else {
-              _knownParticipants.add(p);
+              _knownParticipants.add(VoiceParticipant.fromJson(payload));
             }
             onParticipantsUpdated?.call(List<VoiceParticipant>.unmodifiable(_knownParticipants));
           }
@@ -1205,6 +1243,11 @@ class VoiceService {
             }
           }
           break;
+        case 'soundboard_play':
+          if (payload is Map<String, dynamic>) {
+            onSoundboardPlayed?.call(payload);
+          }
+          break;
         case 'nettest_status':
         case 'nettest_bot_action':
         case 'nettest_result':
@@ -1262,6 +1305,10 @@ class VoiceService {
 
   void startServerBotNettest() {
     _sendSignal('start_nettest', {});
+  }
+
+  void sendSoundboardSignal(Map<String, dynamic> payload) {
+    _sendSignal('soundboard', payload);
   }
 
   void triggerPingSample() {
@@ -1388,6 +1435,9 @@ class VoiceService {
     _pingTimer = null;
     _meterTimer?.cancel();
     _meterTimer = null;
+    _p2pWatchdogTimer?.cancel();
+    _p2pWatchdogTimer = null;
+    _localMicReadyCompleter = null;
 
     final sub = _wsSub;
     _wsSub = null;
@@ -1543,6 +1593,12 @@ class VoiceService {
         if (!trimmed.contains('ptime=')) {
           extra += ';ptime=10';
         }
+        if (!trimmed.contains('usedtx=')) {
+          extra += ';usedtx=0';
+        }
+        if (!trimmed.contains('stereo=')) {
+          extra += ';stereo=0;sprop-stereo=0';
+        }
         if (!trimmed.contains('maxaveragebitrate=')) {
           extra += ';maxaveragebitrate=40000';
         }
@@ -1563,7 +1619,40 @@ class VoiceService {
     });
   }
 
+  Future<void> _waitForLocalMicReady() async {
+    final c = _localMicReadyCompleter;
+    if (c == null || c.isCompleted) return;
+    try {
+      await c.future.timeout(const Duration(milliseconds: 1800));
+    } catch (_) {}
+  }
+
+  void _startP2PWatchdogLoop(int gen) {
+    _p2pWatchdogTimer?.cancel();
+    _p2pWatchdogTimer = Timer.periodic(const Duration(seconds: 7), (_) async {
+      if (gen != _joinGeneration || !connected) return;
+      bool needsRetry = false;
+      for (final entry in _p2pLinks.entries.toList()) {
+        if (!entry.value.isDeliveringAudio) {
+          final st = entry.value.pc.connectionState;
+          if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+              st == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+              st == RTCPeerConnectionState.RTCPeerConnectionStateClosed ||
+              st == null) {
+            final stale = _p2pLinks.remove(entry.key);
+            await stale?.dispose();
+            needsRetry = true;
+          }
+        }
+      }
+      if (needsRetry || _p2pLinks.isEmpty) {
+        await _syncDirectP2PMesh(gen);
+      }
+    });
+  }
+
   Future<void> _syncDirectP2PMesh(int gen) async {
+    await _waitForLocalMicReady();
     if (gen != _joinGeneration || _selfUserId.isEmpty) return;
     final humanPeers = _knownParticipants
         .map((p) => p.userId)
@@ -1700,6 +1789,7 @@ class VoiceService {
   }
 
   Future<void> _handleP2PSignal(int gen, Map<String, dynamic> payload) async {
+    await _waitForLocalMicReady();
     if (gen != _joinGeneration) return;
     final fromId = payload['fromUserId']?.toString() ?? '';
     final sigType = payload['sigType']?.toString() ?? '';

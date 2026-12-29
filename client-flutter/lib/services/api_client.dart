@@ -225,6 +225,59 @@ class ApiClient {
         .toList();
   }
 
+  Future<FriendsOverview> getFriendsOverview() async {
+    final data = await _handle(await http.get(_uri('/api/friends'), headers: _headers()));
+    return FriendsOverview.fromJson(data);
+  }
+
+  Future<({String status, FriendshipEntry entry})> sendFriendRequest({
+    String? handle,
+    String? userId,
+  }) async {
+    final data = await _handle(await http.post(
+      _uri('/api/friends/request'),
+      headers: _headers(),
+      body: jsonEncode({
+        if (handle != null && handle.trim().isNotEmpty) 'handle': handle.trim(),
+        if (userId != null && userId.trim().isNotEmpty) 'userId': userId.trim(),
+      }),
+    ));
+    return (
+      status: (data['status'] ?? 'PENDING').toString(),
+      entry: FriendshipEntry.fromJson(
+        (data['entry'] as Map<String, dynamic>?) ?? const {},
+      ),
+    );
+  }
+
+  Future<FriendshipEntry> acceptFriendRequest(String friendshipId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/friends/$friendshipId/accept'),
+      headers: _headers(),
+      body: jsonEncode({}),
+    ));
+    return FriendshipEntry.fromJson(
+      (data['entry'] as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  Future<void> removeOrDeclineFriendship(String friendshipId) async {
+    await _handle(
+      await http.delete(_uri('/api/friends/$friendshipId'), headers: _headers()),
+    );
+  }
+
+  Future<FriendshipEntry> blockUser(String userId) async {
+    final data = await _handle(await http.post(
+      _uri('/api/friends/block'),
+      headers: _headers(),
+      body: jsonEncode({'userId': userId}),
+    ));
+    return FriendshipEntry.fromJson(
+      (data['entry'] as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
   Future<String> uploadImageBytes(Uint8List bytes, String filename) async {
     final req = http.MultipartRequest('POST', _uri('/api/uploads'));
     req.headers.addAll(_headers(json: false));

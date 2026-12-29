@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../state/app_controller.dart';
 import 'common_widgets.dart';
 import 'emoji_gif_studio.dart';
+import 'friends_view.dart';
 import 'user_settings_dialog.dart';
 
 class ChatView extends StatefulWidget {
@@ -18,12 +19,16 @@ class ChatView extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.isDm = false,
+    this.forVoiceSideChat = false,
+    this.onCloseSideChat,
   });
 
   final AppController controller;
   final String title;
   final String? subtitle;
   final bool isDm;
+  final bool forVoiceSideChat;
+  final VoidCallback? onCloseSideChat;
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -65,7 +70,15 @@ class _ChatViewState extends State<ChatView> {
 
     setState(() => _sending = true);
     try {
-      await widget.controller.sendMessage(text, imageBytes: bytes, imageName: name);
+      if (widget.forVoiceSideChat) {
+        await widget.controller.sendVoiceChatMessage(
+          text,
+          imageBytes: bytes,
+          imageName: name,
+        );
+      } else {
+        await widget.controller.sendMessage(text, imageBytes: bytes, imageName: name);
+      }
       _msgCtrl.clear();
       setState(() {
         _pendingImageBytes = null;
@@ -159,13 +172,11 @@ class _ChatViewState extends State<ChatView> {
         roleName: member.roleName,
         roleColor: member.roleColor,
         createdAt: member.joinedAt,
-        trailingAction: ElevatedButton.icon(
-          onPressed: () {
-            Navigator.pop(context);
-            c.startDmWith(member!.userId);
-          },
-          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-          label: const Text('Enviar Mensagem Direta'),
+        trailingAction: buildProfileFriendshipActions(
+          context,
+          c,
+          member.userId,
+          member.handle,
         ),
       );
       return;
@@ -190,6 +201,7 @@ class _ChatViewState extends State<ChatView> {
         statusEmoji: peer.statusEmoji,
         customStatus: peer.customStatus,
         createdAt: peer.createdAt,
+        trailingAction: buildProfileFriendshipActions(context, c, peer.id, peer.handle),
       );
       return;
     }
@@ -203,13 +215,11 @@ class _ChatViewState extends State<ChatView> {
       avatarFrame: msg.authorAvatarFrame,
       roleName: msg.authorRoleName,
       roleColor: msg.authorRoleColor,
-      trailingAction: ElevatedButton.icon(
-        onPressed: () {
-          Navigator.pop(context);
-          c.startDmWith(msg.authorId);
-        },
-        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-        label: const Text('Enviar Mensagem Direta'),
+      trailingAction: buildProfileFriendshipActions(
+        context,
+        c,
+        msg.authorId,
+        msg.authorHandle,
       ),
     );
   }
@@ -277,13 +287,16 @@ class _ChatViewState extends State<ChatView> {
     final timeFmt = DateFormat(prefs.use24HourTime ? 'HH:mm' : 'h:mm a');
     final isCompactMode = prefs.chatDensity == ChatDensity.compact;
     final msgFontSize = 14.0 * prefs.chatFontScale;
+    final activeMessages = widget.forVoiceSideChat ? c.voiceChatMessages : c.messages;
+    final activeReply = widget.forVoiceSideChat ? c.voiceChatReplyingTo : c.replyingTo;
+    final activeTyping = widget.forVoiceSideChat ? c.voiceChatTypingLabel : c.typingLabel;
 
     return Column(
       children: [
         // Channel header
         Container(
           height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: VoxColors.graphiteChat,
             border: Border(bottom: BorderSide(color: VoxColors.graphiteDeepest)),
@@ -291,13 +304,24 @@ class _ChatViewState extends State<ChatView> {
           child: Row(
             children: [
               Icon(
-                widget.isDm ? Icons.alternate_email_rounded : Icons.tag_rounded,
-                color: VoxColors.textMuted,
+                widget.forVoiceSideChat
+                    ? Icons.forum_rounded
+                    : (widget.isDm ? Icons.alternate_email_rounded : Icons.tag_rounded),
+                color: widget.forVoiceSideChat ? VoxColors.emerald : VoxColors.textMuted,
                 size: 20,
               ),
               const SizedBox(width: 8),
-              Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-              if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
+              Flexible(
+                child: Text(
+                  widget.forVoiceSideChat ? 'Chat • ${widget.title}' : widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (!widget.forVoiceSideChat &&
+                  widget.subtitle != null &&
+                  widget.subtitle!.isNotEmpty) ...[
                 const SizedBox(width: 12),
                 Container(width: 1, height: 18, color: VoxColors.graphiteBorder),
                 const SizedBox(width: 12),
@@ -309,51 +333,70 @@ class _ChatViewState extends State<ChatView> {
                     style: const TextStyle(color: VoxColors.textMuted, fontSize: 12),
                   ),
                 ),
-              ],
+              ] else
+                const Spacer(),
+              if (widget.onCloseSideChat != null)
+                IconButton(
+                  tooltip: 'Fechar chat da chamada',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: widget.onCloseSideChat,
+                  icon: const Icon(Icons.close_rounded, size: 19, color: VoxColors.textSecondary),
+                ),
             ],
           ),
         ),
         // Messages list
         Expanded(
-          child: c.messages.isEmpty
+          child: activeMessages.isEmpty
               ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: VoxColors.graphiteElevated,
-                          shape: BoxShape.circle,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: VoxColors.graphiteElevated,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            widget.forVoiceSideChat
+                                ? Icons.forum_outlined
+                                : (widget.isDm ? Icons.chat_bubble_outline : Icons.tag_rounded),
+                            size: 30,
+                            color: VoxColors.textSecondary,
+                          ),
                         ),
-                        child: Icon(
-                          widget.isDm ? Icons.chat_bubble_outline : Icons.tag_rounded,
-                          size: 30,
-                          color: VoxColors.textSecondary,
+                        const SizedBox(height: 14),
+                        Text(
+                          widget.forVoiceSideChat
+                              ? 'Chat de voz: ${widget.title}'
+                              : (widget.isDm
+                                  ? 'Início da conversa com ${widget.title}'
+                                  : 'Bem-vindo a #${widget.title}!'),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        widget.isDm
-                            ? 'Início da conversa com ${widget.title}'
-                            : 'Bem-vindo a #${widget.title}!',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Envie a primeira mensagem, uma imagem ou reaja com emoji.',
-                        style: TextStyle(color: VoxColors.textMuted, fontSize: 13),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.forVoiceSideChat
+                              ? 'Mande links, memes ou imagens para quem está na call!'
+                              : 'Envie a primeira mensagem, uma imagem ou reaja com emoji.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: VoxColors.textMuted, fontSize: 13),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : ListView.builder(
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  itemCount: c.messages.length,
+                  itemCount: activeMessages.length,
                   itemBuilder: (context, idx) {
-                    final msg = c.messages[idx];
+                    final msg = activeMessages[idx];
                     final isHovered = _hoveredMessageId == msg.id;
                     final timeStr =
                         msg.createdAt != null ? timeFmt.format(msg.createdAt!.toLocal()) : '';
@@ -517,7 +560,9 @@ class _ChatViewState extends State<ChatView> {
                                           reactionKey: entry.key,
                                           count: entry.value.length,
                                           reacted: reacted,
-                                          onTap: () => c.toggleReaction(msg.id, entry.key),
+                                          onTap: () => widget.forVoiceSideChat
+                                              ? c.toggleVoiceChatReaction(msg.id, entry.key)
+                                              : c.toggleReaction(msg.id, entry.key),
                                         );
                                       }).toList(),
                                     ),
@@ -529,12 +574,15 @@ class _ChatViewState extends State<ChatView> {
                                         children: [
                                           QuickReactionBar(
                                             customEmojis: c.customEmojis,
-                                            onReact: (emoji) => c.toggleReaction(msg.id, emoji),
+                                            onReact: (emoji) => widget.forVoiceSideChat
+                                                ? c.toggleVoiceChatReaction(msg.id, emoji)
+                                                : c.toggleReaction(msg.id, emoji),
                                             onOpenMorePicker: () => showEmojiAndGifPickerDialog(
                                               context,
                                               c,
-                                              onPickReaction: (token) =>
-                                                  c.toggleReaction(msg.id, token),
+                                              onPickReaction: (token) => widget.forVoiceSideChat
+                                                  ? c.toggleVoiceChatReaction(msg.id, token)
+                                                  : c.toggleReaction(msg.id, token),
                                             ),
                                           ),
                                           const SizedBox(width: 8),
@@ -543,7 +591,9 @@ class _ChatViewState extends State<ChatView> {
                                             visualDensity: VisualDensity.compact,
                                             icon: const Icon(Icons.reply_rounded,
                                                 size: 16, color: VoxColors.textSecondary),
-                                            onPressed: () => c.setReplyTarget(msg),
+                                            onPressed: () => widget.forVoiceSideChat
+                                                ? c.setVoiceChatReplyTarget(msg)
+                                                : c.setReplyTarget(msg),
                                           ),
                                           if (canDelete)
                                             IconButton(
@@ -551,7 +601,9 @@ class _ChatViewState extends State<ChatView> {
                                               visualDensity: VisualDensity.compact,
                                               icon: const Icon(Icons.delete_outline_rounded,
                                                   size: 16, color: VoxColors.crimson),
-                                              onPressed: () => c.deleteMessage(msg.id),
+                                              onPressed: () => widget.forVoiceSideChat
+                                                  ? c.deleteVoiceChatMessage(msg.id)
+                                                  : c.deleteMessage(msg.id),
                                             ),
                                         ],
                                       ),
@@ -567,17 +619,17 @@ class _ChatViewState extends State<ChatView> {
                 ),
         ),
         // Typing indicator
-        if (c.typingLabel != null)
+        if (activeTyping != null)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
             child: Text(
-              c.typingLabel!,
+              activeTyping,
               style: const TextStyle(color: VoxColors.textMuted, fontSize: 11),
             ),
           ),
         // Reply banner
-        if (c.replyingTo != null)
+        if (activeReply != null)
           Container(
             margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -591,12 +643,14 @@ class _ChatViewState extends State<ChatView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Respondendo a ${c.replyingTo!.authorName}',
+                    'Respondendo a ${activeReply.authorName}',
                     style: const TextStyle(color: VoxColors.textSecondary, fontSize: 12),
                   ),
                 ),
                 InkWell(
-                  onTap: () => c.setReplyTarget(null),
+                  onTap: () => widget.forVoiceSideChat
+                      ? c.setVoiceChatReplyTarget(null)
+                      : c.setReplyTarget(null),
                   child: const Icon(Icons.close_rounded, size: 16, color: VoxColors.textMuted),
                 ),
               ],
@@ -663,10 +717,18 @@ class _ChatViewState extends State<ChatView> {
                           TextSelection.collapsed(offset: _msgCtrl.text.length);
                     },
                     onSendCustomEmojiInChat: (ce) {
-                      c.sendExistingMediaUrl(ce.rawFilename, caption: ':${ce.name}:');
+                      if (widget.forVoiceSideChat) {
+                        c.sendVoiceChatExistingMedia(ce.rawFilename, caption: ':${ce.name}:');
+                      } else {
+                        c.sendExistingMediaUrl(ce.rawFilename, caption: ':${ce.name}:');
+                      }
                     },
                     onSendGifInChat: (rawGifFilename) {
-                      c.sendExistingMediaUrl(rawGifFilename);
+                      if (widget.forVoiceSideChat) {
+                        c.sendVoiceChatExistingMedia(rawGifFilename);
+                      } else {
+                        c.sendExistingMediaUrl(rawGifFilename);
+                      }
                     },
                   ),
                   icon: const Icon(Icons.gif_box_outlined, color: VoxColors.textSecondary),
@@ -678,7 +740,8 @@ class _ChatViewState extends State<ChatView> {
                     maxLines: prefs.sendWithEnter ? 1 : 4,
                     textInputAction:
                         prefs.sendWithEnter ? TextInputAction.send : TextInputAction.newline,
-                    onChanged: (_) => c.sendTyping(),
+                    onChanged: (_) =>
+                        widget.forVoiceSideChat ? c.sendVoiceChatTyping() : c.sendTyping(),
                     onSubmitted: prefs.sendWithEnter ? (_) => _send() : null,
                     style: TextStyle(color: VoxColors.textPrimary, fontSize: msgFontSize),
                     decoration: InputDecoration(
@@ -686,9 +749,11 @@ class _ChatViewState extends State<ChatView> {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      hintText: widget.isDm
-                          ? 'Conversar com ${widget.title}'
-                          : 'Conversar em #${widget.title}',
+                      hintText: widget.forVoiceSideChat
+                          ? 'Mensagem em ${widget.title}'
+                          : (widget.isDm
+                              ? 'Conversar com ${widget.title}'
+                              : 'Conversar em #${widget.title}'),
                     ),
                   ),
                 ),

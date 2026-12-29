@@ -209,4 +209,41 @@ void main() {
     });
     expect(legacyNoEmail.loginIdentifier, '@leruya');
   });
+
+  test('FriendsOverview parses friends/requests and VoiceParticipant preserves photoUrl & avatarFrame', () {
+    final overview = FriendsOverview.fromJson({
+      'friends': [
+        {
+          'id': 'fr-1',
+          'relation': 'FRIEND',
+          'status': 'ACCEPTED',
+          'user': {'id': 'u-2', 'displayName': 'Zambs', 'handle': 'zambs', 'status': 'ONLINE'},
+        },
+      ],
+      'incomingRequests': [
+        {
+          'id': 'fr-2',
+          'relation': 'INCOMING',
+          'status': 'PENDING',
+          'user': {'id': 'u-3', 'displayName': 'Primo', 'handle': 'primo'},
+        },
+      ],
+    });
+    expect(overview.friends.length, 1);
+    expect(overview.friends.first.user.handle, 'zambs');
+    expect(overview.incomingRequests.length, 1);
+
+    final vp = VoiceParticipant.fromJson({
+      'userId': 'u-1',
+      'displayName': 'Leruya',
+      'avatarColor': '#5865F2',
+      'photoUrl': '/api/media/abc.png?sig=1',
+      'avatarFrame': 'gold',
+      'speaking': true,
+    });
+    final stopped = vp.copyWith(speaking: false);
+    expect(stopped.photoUrl, '/api/media/abc.png?sig=1');
+    expect(stopped.avatarFrame, 'gold');
+    expect(stopped.speaking, isFalse);
+  });
 }

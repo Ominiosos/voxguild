@@ -438,6 +438,8 @@ class VoiceParticipant {
     required this.userId,
     required this.displayName,
     required this.avatarColor,
+    this.photoUrl,
+    this.avatarFrame = 'none',
     this.roleColor,
     this.muted = false,
     this.deafened = false,
@@ -451,6 +453,8 @@ class VoiceParticipant {
   final String userId;
   final String displayName;
   final String avatarColor;
+  final String? photoUrl;
+  final String avatarFrame;
   final String? roleColor;
   final bool muted;
   final bool deafened;
@@ -464,6 +468,8 @@ class VoiceParticipant {
         userId: (j['userId'] ?? '').toString(),
         displayName: (j['displayName'] ?? 'Usuário').toString(),
         avatarColor: (j['avatarColor'] ?? '#5865F2').toString(),
+        photoUrl: j['photoUrl']?.toString(),
+        avatarFrame: (j['avatarFrame'] ?? 'none').toString(),
         roleColor: j['roleColor']?.toString(),
         muted: j['muted'] == true,
         deafened: j['deafened'] == true,
@@ -475,6 +481,11 @@ class VoiceParticipant {
       );
 
   VoiceParticipant copyWith({
+    String? displayName,
+    String? avatarColor,
+    String? photoUrl,
+    String? avatarFrame,
+    String? roleColor,
     bool? muted,
     bool? deafened,
     bool? speaking,
@@ -485,9 +496,11 @@ class VoiceParticipant {
   }) =>
       VoiceParticipant(
         userId: userId,
-        displayName: displayName,
-        avatarColor: avatarColor,
-        roleColor: roleColor,
+        displayName: displayName ?? this.displayName,
+        avatarColor: avatarColor ?? this.avatarColor,
+        photoUrl: photoUrl ?? this.photoUrl,
+        avatarFrame: avatarFrame ?? this.avatarFrame,
+        roleColor: roleColor ?? this.roleColor,
         muted: muted ?? this.muted,
         deafened: deafened ?? this.deafened,
         speaking: speaking ?? this.speaking,
@@ -495,6 +508,67 @@ class VoiceParticipant {
         cameraOn: cameraOn ?? this.cameraOn,
         screenSharing: screenSharing ?? this.screenSharing,
         audioLevel: audioLevel ?? this.audioLevel,
+      );
+}
+
+class FriendshipEntry {
+  const FriendshipEntry({
+    required this.id,
+    required this.relation,
+    required this.status,
+    required this.user,
+    this.since,
+  });
+
+  final String id;
+  final String relation; // 'FRIEND' | 'INCOMING' | 'OUTGOING' | 'BLOCKED'
+  final String status;
+  final UserProfile user;
+  final DateTime? since;
+
+  FriendshipEntry copyWithUser(UserProfile updatedUser) => FriendshipEntry(
+        id: id,
+        relation: relation,
+        status: status,
+        user: updatedUser,
+        since: since,
+      );
+
+  factory FriendshipEntry.fromJson(Map<String, dynamic> j) => FriendshipEntry(
+        id: (j['id'] ?? '').toString(),
+        relation: (j['relation'] ?? 'FRIEND').toString(),
+        status: (j['status'] ?? 'ACCEPTED').toString(),
+        user: UserProfile.fromJson((j['user'] as Map<String, dynamic>?) ?? const {}),
+        since: j['since'] != null ? DateTime.tryParse(j['since'].toString()) : null,
+      );
+}
+
+class FriendsOverview {
+  const FriendsOverview({
+    this.friends = const [],
+    this.incomingRequests = const [],
+    this.outgoingRequests = const [],
+    this.blocked = const [],
+  });
+
+  final List<FriendshipEntry> friends;
+  final List<FriendshipEntry> incomingRequests;
+  final List<FriendshipEntry> outgoingRequests;
+  final List<FriendshipEntry> blocked;
+
+  factory FriendsOverview.fromJson(Map<String, dynamic> j) => FriendsOverview(
+        friends: (j['friends'] as List<dynamic>? ?? [])
+            .map((e) => FriendshipEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        incomingRequests: (j['incomingRequests'] as List<dynamic>? ?? [])
+            .map((e) => FriendshipEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        outgoingRequests: (j['outgoingRequests'] as List<dynamic>? ?? [])
+            .map((e) => FriendshipEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        blocked: (j['blocked'] as List<dynamic>? ?? [])
+            .map((e) => FriendshipEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 

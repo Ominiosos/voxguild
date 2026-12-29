@@ -9,6 +9,7 @@ import 'common_widgets.dart';
 import 'dialogs.dart';
 import 'account_dialogs.dart';
 import 'audio_settings_dialog.dart';
+import 'friends_view.dart';
 import 'nettest_dialog.dart';
 import 'user_settings_dialog.dart';
 import 'voice_view.dart';
@@ -40,17 +41,64 @@ class HomeShell extends StatelessWidget {
           backgroundColor: VoxColors.graphiteSidebar,
           title: Text(
             controller.activeSection == ActiveSection.dms
-                ? (controller.selectedDm?.peer.displayName ?? 'Mensagens Diretas')
+                ? (controller.viewingFriendsHub
+                    ? 'Amigos'
+                    : (controller.selectedDm?.peer.displayName ?? 'Mensagens Diretas'))
                 : (controller.selectedServer?.name ?? 'VoxGuild'),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           actions: [
-            if (controller.activeSection == ActiveSection.server && controller.selectedServer != null)
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  tooltip: 'Amigos',
+                  icon: Icon(
+                    Icons.people_alt_rounded,
+                    color: controller.activeSection == ActiveSection.dms &&
+                            controller.viewingFriendsHub
+                        ? VoxColors.emerald
+                        : null,
+                  ),
+                  onPressed: () => controller.openFriendsHub(),
+                ),
+                if (controller.pendingFriendsCount > 0)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: VoxColors.crimson,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${controller.pendingFriendsCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (controller.activeSection == ActiveSection.server &&
+                controller.selectedServer != null) ...[
+              Builder(
+                builder: (innerCtx) => IconButton(
+                  tooltip: 'Membros do Servidor',
+                  icon: const Icon(Icons.group_outlined),
+                  onPressed: () => Scaffold.of(innerCtx).openEndDrawer(),
+                ),
+              ),
               IconButton(
-                tooltip: 'Cargos & Moderação',
+                tooltip: 'Cargos & Convite',
                 icon: const Icon(Icons.shield_outlined),
                 onPressed: () => showRolesModerationDialog(context, controller),
               ),
+            ],
             IconButton(
               tooltip: 'Configurações de Usuário',
               icon: const Icon(Icons.settings_rounded),
@@ -65,14 +113,24 @@ class HomeShell extends StatelessWidget {
         drawer: Drawer(
           width: 320,
           backgroundColor: VoxColors.graphiteSidebar,
-          child: Row(
-            children: [
-              serverRail,
-              Expanded(child: sidebar),
-            ],
+          child: SafeArea(
+            child: Row(
+              children: [
+                serverRail,
+                Expanded(child: sidebar),
+              ],
+            ),
           ),
         ),
-        body: mainStage,
+        endDrawer: controller.activeSection == ActiveSection.server &&
+                controller.selectedServer != null
+            ? Drawer(
+                width: 268,
+                backgroundColor: VoxColors.graphiteSidebar,
+                child: SafeArea(child: _buildMembersRail(context)),
+              )
+            : null,
+        body: SafeArea(top: false, child: mainStage),
       );
     }
 
@@ -96,12 +154,38 @@ class HomeShell extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         children: [
-          ServerRailTile(
-            label: 'DM',
-            tooltip: 'Mensagens Diretas',
-            icon: Icons.chat_bubble_rounded,
-            selected: c.activeSection == ActiveSection.dms,
-            onTap: c.openDmSection,
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              ServerRailTile(
+                label: 'DM',
+                tooltip: 'Amigos e Mensagens Diretas',
+                icon: Icons.people_alt_rounded,
+                selected: c.activeSection == ActiveSection.dms,
+                onTap: c.openDmSection,
+              ),
+              if (c.pendingFriendsCount > 0)
+                Positioned(
+                  right: 4,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: VoxColors.crimson,
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: VoxColors.graphiteDeepest, width: 2),
+                    ),
+                    child: Text(
+                      '${c.pendingFriendsCount}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
@@ -256,39 +340,74 @@ class HomeShell extends StatelessWidget {
           // Body
           Expanded(
             child: c.activeSection == ActiveSection.dms
-                ? ListView.builder(
+                ? ListView(
                     padding: const EdgeInsets.all(8),
-                    itemCount: c.dmThreads.length,
-                    itemBuilder: (_, idx) {
-                      final t = c.dmThreads[idx];
-                      final selected = c.selectedDm?.id == t.id;
-                      return ListTile(
+                    children: [
+                      ListTile(
                         dense: true,
-                        selected: selected,
+                        selected: c.viewingFriendsHub,
                         selectedTileColor: VoxColors.graphiteElevated,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        leading: AvatarWithStatus(
-                          name: t.peer.displayName,
-                          colorHex: t.peer.avatarColor,
-                          photoUrl: t.peer.photoUrl,
-                          avatarFrame: t.peer.avatarFrame,
-                          size: 32,
-                          status: t.peer.status,
+                        leading: const Icon(Icons.people_alt_rounded, size: 20),
+                        title: const Text(
+                          'Amigos',
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                         ),
-                        title: Text(t.peer.displayName,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: t.lastMessagePreview.isNotEmpty
-                            ? Text(t.lastMessagePreview,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11, color: VoxColors.textMuted))
+                        trailing: c.pendingFriendsCount > 0
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: VoxColors.crimson,
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  '${c.pendingFriendsCount}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              )
                             : null,
                         onTap: () {
-                          c.selectDmThread(t);
+                          c.openFriendsHub();
                           if (closeDrawerOnTap) Navigator.pop(context);
                         },
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 8),
+                      const _SectionLabel('MENSAGENS DIRETAS'),
+                      ...c.dmThreads.map((t) {
+                        final selected = !c.viewingFriendsHub && c.selectedDm?.id == t.id;
+                        return ListTile(
+                          dense: true,
+                          selected: selected,
+                          selectedTileColor: VoxColors.graphiteElevated,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          leading: AvatarWithStatus(
+                            name: t.peer.displayName,
+                            colorHex: t.peer.avatarColor,
+                            photoUrl: t.peer.photoUrl,
+                            avatarFrame: t.peer.avatarFrame,
+                            size: 32,
+                            status: t.peer.status,
+                          ),
+                          title: Text(t.peer.displayName,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          subtitle: t.lastMessagePreview.isNotEmpty
+                              ? Text(t.lastMessagePreview,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      const TextStyle(fontSize: 11, color: VoxColors.textMuted))
+                              : null,
+                          onTap: () {
+                            c.selectDmThread(t);
+                            if (closeDrawerOnTap) Navigator.pop(context);
+                          },
+                        );
+                      }),
+                    ],
                   )
                 : c.selectedServer == null
                     ? const Center(
@@ -380,56 +499,73 @@ class HomeShell extends StatelessWidget {
                                   },
                                 ),
                                 ...roomPeers.map(
-                                  (p) => Padding(
-                                    padding: const EdgeInsets.only(left: 28, top: 3, bottom: 3),
-                                    child: Row(
-                                      children: [
-                                        AvatarWithStatus(
-                                          name: p.displayName,
-                                          colorHex: p.avatarColor,
-                                          size: 20,
-                                          speaking: !hasError && p.speaking && !p.muted,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            p.displayName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                color: VoxColors.textSecondary, fontSize: 12),
-                                          ),
-                                        ),
-                                        if (p.screenSharing)
-                                          Container(
-                                            margin: const EdgeInsets.only(right: 4),
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 5, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: VoxColors.crimson,
-                                              borderRadius: BorderRadius.circular(4),
+                                  (rawPeer) {
+                                    final p = c.resolveVoiceParticipant(rawPeer);
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: () => openVoiceParticipantProfile(context, c, p),
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                            left: 28, right: 4, top: 3, bottom: 3),
+                                        child: Row(
+                                          children: [
+                                            AvatarWithStatus(
+                                              name: p.displayName,
+                                              colorHex: p.avatarColor,
+                                              photoUrl: p.photoUrl,
+                                              avatarFrame: p.avatarFrame,
+                                              size: 22,
+                                              speaking: !hasError && p.speaking && !p.muted,
                                             ),
-                                            child: const Text(
-                                              'AO VIVO',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 8,
-                                                fontWeight: FontWeight.w800,
+                                            const SizedBox(width: 7),
+                                            Expanded(
+                                              child: Text(
+                                                p.displayName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: p.speaking && !p.muted
+                                                      ? VoxColors.textPrimary
+                                                      : VoxColors.textSecondary,
+                                                  fontWeight: p.speaking && !p.muted
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w400,
+                                                  fontSize: 12,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        if (p.cameraOn)
-                                          const Padding(
-                                            padding: EdgeInsets.only(right: 4),
-                                            child: Icon(Icons.videocam_rounded,
-                                                size: 13, color: VoxColors.emerald),
-                                          ),
-                                        if (p.muted)
-                                          const Icon(Icons.mic_off_rounded,
-                                              size: 13, color: VoxColors.crimson),
-                                      ],
-                                    ),
-                                  ),
+                                            if (p.screenSharing)
+                                              Container(
+                                                margin: const EdgeInsets.only(right: 4),
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 5, vertical: 1),
+                                                decoration: BoxDecoration(
+                                                  color: VoxColors.crimson,
+                                                  borderRadius: BorderRadius.circular(4),
+                                                ),
+                                                child: const Text(
+                                                  'AO VIVO',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 8,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            if (p.cameraOn)
+                                              const Padding(
+                                                padding: EdgeInsets.only(right: 4),
+                                                child: Icon(Icons.videocam_rounded,
+                                                    size: 13, color: VoxColors.emerald),
+                                              ),
+                                            if (p.muted)
+                                              const Icon(Icons.mic_off_rounded,
+                                                  size: 13, color: VoxColors.crimson),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                             );
@@ -538,24 +674,8 @@ class HomeShell extends StatelessWidget {
       return VoiceStageView(controller: c, channel: c.activeVoiceChannel!);
     }
     if (c.activeSection == ActiveSection.dms) {
-      if (c.selectedDm == null) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.chat_bubble_outline_rounded, size: 48, color: VoxColors.textMuted),
-              const SizedBox(height: 12),
-              const Text('Selecione uma conversa ou inicie uma nova DM.',
-                  style: TextStyle(color: VoxColors.textSecondary)),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () => showNewDmDialog(context, c),
-                icon: const Icon(Icons.add_comment_outlined, size: 18),
-                label: const Text('Nova mensagem direta'),
-              ),
-            ],
-          ),
-        );
+      if (c.viewingFriendsHub || c.selectedDm == null) {
+        return FriendsHubView(controller: c);
       }
       return ChatView(
         controller: c,
@@ -660,14 +780,7 @@ class HomeShell extends StatelessWidget {
                             icon: const Icon(Icons.edit_outlined, size: 16),
                             label: const Text('Personalizar Meu Perfil'),
                           )
-                        : ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              c.startDmWith(m.userId);
-                            },
-                            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                            label: const Text('Enviar Mensagem Direta'),
-                          ),
+                        : buildProfileFriendshipActions(context, c, m.userId, m.handle),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),

@@ -79,7 +79,9 @@ class UpdateService {
     required void Function(double progress, String status) onProgress,
   }) async {
     if (!Platform.isWindows) {
-      throw Exception('Atualização automática direta disponível apenas no Windows Desktop.');
+      throw Exception(
+        'No celular Android, abra https://voxguild-ominiosos.netlify.app no navegador para instalar o novo APK.',
+      );
     }
     if (!manifest.hasValidVersion) {
       throw Exception('Versão do manifesto inválida ou insegura.');

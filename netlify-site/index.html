@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VoxGuild — Baixar para Windows PC</title>
+  <title>VoxGuild — Baixar para Windows PC e Android</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -14,15 +14,15 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 20px;
     }
     .shell {
-      max-width: 560px;
+      max-width: 580px;
       width: 100%;
       background: #1E1F22;
       border: 1px solid #35373C;
       border-radius: 18px;
-      padding: 36px;
+      padding: 34px;
       box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58);
     }
     .top-bar {
@@ -64,14 +64,14 @@
       background: #F0B232;
     }
     .dot.online { background: #23A55A; box-shadow: 0 0 8px rgba(35, 165, 90, 0.7); }
-    h1 { font-size: 31px; letter-spacing: -0.6px; margin-bottom: 10px; }
-    p.lead { color: #B5BAC1; font-size: 15px; line-height: 1.55; margin-bottom: 22px; }
+    h1 { font-size: 29px; letter-spacing: -0.6px; margin-bottom: 10px; }
+    p.lead { color: #B5BAC1; font-size: 14.5px; line-height: 1.55; margin-bottom: 20px; }
     .box {
       background: #111214;
       border: 1px solid #2B2D31;
       border-radius: 12px;
       padding: 15px 16px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
       font-size: 13px;
       color: #B5BAC1;
       line-height: 1.55;
@@ -85,6 +85,11 @@
       color: #23A55A;
       word-break: break-all;
     }
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
     a.dl-btn {
       display: block;
       text-align: center;
@@ -92,13 +97,19 @@
       color: #fff;
       text-decoration: none;
       font-weight: 700;
-      font-size: 16px;
-      padding: 15px 20px;
+      font-size: 15.5px;
+      padding: 14px 18px;
       border-radius: 10px;
       transition: background 0.15s, transform 0.1s;
     }
     a.dl-btn:hover { background: #4752C4; }
     a.dl-btn:active { transform: scale(0.99); }
+    a.dl-btn.android {
+      background: #23A55A;
+    }
+    a.dl-btn.android:hover {
+      background: #1D8C4C;
+    }
     .steps {
       margin-top: 18px;
       background: rgba(17, 18, 20, 0.65);
@@ -106,7 +117,7 @@
       padding: 13px 15px;
       font-size: 12.5px;
       color: #949BA4;
-      line-height: 1.55;
+      line-height: 1.6;
     }
     .steps strong { color: #F2F3F5; }
   </style>
@@ -115,7 +126,7 @@
   <div class="shell">
     <div class="top-bar">
       <div class="pill">
-        <span id="verLabel">VoxGuild Desktop • v0.8.5</span>
+        <span id="verLabel">VoxGuild • v0.8.6 (PC + Mobile)</span>
       </div>
       <div class="srv-pill">
         <span id="statusDot" class="dot"></span>
@@ -123,31 +134,45 @@
       </div>
     </div>
 
-    <h1>Baixar VoxGuild para PC</h1>
+    <h1>Baixar VoxGuild (PC &amp; Celular)</h1>
     <p class="lead">
-      Comunidades, salas de voz, câmera e compartilhamento de tela em tempo real (Go WebRTC + Elixir + Neon PostgreSQL) com atualizações automáticas integradas.
+      Comunidades, sistema de Amigos (@usuário), salas de voz P2P de ultrabaixa latência, câmera e compartilhamento de tela em tempo real.
     </p>
 
     <div id="releaseBox" class="box">
-      <strong>Novidades da versão v0.8.5:</strong><br/>
-      Rota Direta P2P ⚡ de ultrabaixa latência (~15-25 ms entre amigos no Brasil) + Opus 10ms + TCP_NODELAY + Fallback automático sobre WSS na porta 443.
-      <div id="shaLine" class="sha">✓ Pacote Windows 64-bit verificado via SHA-256</div>
+      <strong>Novidades da versão v0.8.6:</strong><br/>
+      Sistema de Amigos (@usuário + Pedir Amizade no perfil), Painel de Efeitos Sonoros na Call (estilo Ratinho + upload do seu áudio .mp3/.wav), Chat Lateral da Call, versão Mobile Android (.apk) e Rota Direta P2P ⚡!
+      <div id="shaLine" class="sha">✓ Pacotes Windows 64-bit e Android verificados via SHA-256</div>
     </div>
 
-    <a id="downloadBtn" class="dl-btn" href="/releases/VoxGuild-Windows-v0.8.5.zip" download>
-      ⬇ Baixar VoxGuild v0.8.5 Windows (.zip • 21.5 MB)
-    </a>
+    <div id="btnContainer" class="btn-stack">
+      <a id="downloadBtn" class="dl-btn" href="/releases/VoxGuild-Windows-v0.8.6.zip" download>
+        💻 Baixar para Windows PC — v0.8.6 (.zip • 21.6 MB)
+      </a>
+      <a id="androidBtn" class="dl-btn android" href="https://github.com/Ominiosos/voxguild/releases/download/v0.8.6/VoxGuild-Android-v0.8.6.apk">
+        📱 Baixar para Celular Android — v0.8.6 (.apk • 83.0 MB)
+      </a>
+    </div>
 
     <div class="steps">
-      <strong>Como instalar em 10 segundos:</strong><br/>
-      1. Clique no botão azul acima para baixar o <strong>.zip</strong>.<br/>
-      2. Extraia a pasta em qualquer lugar e abra <strong>voxguild.exe</strong>.<br/>
-      3. Crie sua conta e entre no servidor! Sempre que sair uma versão nova, um botão verde aparece dentro do próprio app para atualizar sozinho.
+      <strong>Como instalar:</strong><br/>
+      • <strong>No PC (Windows):</strong> Baixe o <strong>.zip</strong>, extraia a pasta e abra <strong>voxguild.exe</strong> (ele atualiza sozinho nas próximas versões!).<br/>
+      • <strong>No Celular (Android):</strong> Abra este mesmo site no navegador do celular, toque no botão verde <strong>Baixar para Celular Android (.apk)</strong> e confirme a instalação.<br/>
+      • <strong>Entrar na comunidade:</strong> Use o código de convite <strong>VOXHQ1</strong> ou adicione seus amigos pelo <strong>@usuário</strong> na aba <strong>Amigos</strong>!
     </div>
   </div>
 
   <script>
     const CLOUD_API = 'https://voxguild-api.onrender.com';
+
+    // Put Android button on top automatically when opened on an Android phone!
+    if (/Android/i.test(navigator.userAgent || '')) {
+      const container = document.getElementById('btnContainer');
+      const androidBtn = document.getElementById('androidBtn');
+      if (container && androidBtn) {
+        container.insertBefore(androidBtn, container.firstChild);
+      }
+    }
 
     async function loadManifest() {
       try {
@@ -155,13 +180,19 @@
         if (!r.ok) return;
         const m = await r.json();
         if (m && m.version) {
-          document.getElementById('verLabel').textContent = 'VoxGuild Desktop • v' + m.version;
-          const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '21.5 MB';
+          document.getElementById('verLabel').textContent = 'VoxGuild • v' + m.version + ' (PC + Mobile)';
+          const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '21.6 MB';
           const btn = document.getElementById('downloadBtn');
           btn.href = '/releases/' + m.filename;
-          btn.textContent = '⬇ Baixar VoxGuild v' + m.version + ' Windows (.zip • ' + mb + ')';
+          btn.textContent = '💻 Baixar para Windows PC — v' + m.version + ' (.zip • ' + mb + ')';
+          if (m.androidUrl) {
+            const abtn = document.getElementById('androidBtn');
+            const amb = m.androidSizeBytes ? ' • ' + (m.androidSizeBytes / 1048576).toFixed(1) + ' MB' : '';
+            abtn.href = m.androidUrl;
+            abtn.textContent = '📱 Baixar para Celular Android — v' + m.version + ' (.apk' + amb + ')';
+          }
           if (m.sha256) {
-            document.getElementById('shaLine').textContent = '✓ SHA-256: ' + m.sha256;
+            document.getElementById('shaLine').textContent = '✓ SHA-256 PC: ' + m.sha256;
           }
         }
       } catch (_) {}

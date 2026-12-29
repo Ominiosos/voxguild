@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VoxConfig {
-  static const String appVersion = '0.8.5';
-  static const int appBuildNumber = 14;
+  static const String appVersion = '0.8.6';
+  static const int appBuildNumber = 15;
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

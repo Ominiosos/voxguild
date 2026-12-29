@@ -70,7 +70,19 @@ $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
 
 $DownloadUrl = if ($CdnBaseUrl -ne "") { "$($CdnBaseUrl.TrimEnd('/'))/releases/$ZipName" } else { "" }
 
-$Manifest = @{
+$ApkBuildPath = Join-Path $ClientDir "build\app\outputs\flutter-apk\app-release.apk"
+$ApkName = "VoxGuild-Android-v$Version.apk"
+$AndroidUrl = ""
+$AndroidSize = 0
+$AndroidSha = ""
+if (Test-Path $ApkBuildPath) {
+    $ApkInfo = Get-Item $ApkBuildPath
+    $AndroidSize = $ApkInfo.Length
+    $AndroidSha = (Get-FileHash -Path $ApkBuildPath -Algorithm SHA256).Hash.ToLower()
+    $AndroidUrl = "https://github.com/Ominiosos/voxguild/releases/download/v$Version/$ApkName"
+}
+
+$ManifestObj = [ordered]@{
     version      = $Version
     buildNumber  = $BuildNumber
     filename     = $ZipName
@@ -80,7 +92,14 @@ $Manifest = @{
     sha256       = $Hash
     releaseNotes = $Notes
     publishedAt  = (Get-Date).ToUniversalTime().ToString("o")
-} | ConvertTo-Json -Depth 4
+}
+if ($AndroidUrl -ne "") {
+    $ManifestObj["androidFilename"] = $ApkName
+    $ManifestObj["androidUrl"] = $AndroidUrl
+    $ManifestObj["androidSizeBytes"] = $AndroidSize
+    $ManifestObj["androidSha256"] = $AndroidSha
+}
+$Manifest = $ManifestObj | ConvertTo-Json -Depth 4
 
 [System.IO.File]::WriteAllText((Join-Path $ReleasesDir "latest.json"), $Manifest, [System.Text.UTF8Encoding]::new($false))
 
@@ -88,6 +107,9 @@ $NetlifyReleasesDir = Join-Path $Root "netlify-site\releases"
 if (Test-Path (Join-Path $Root "netlify-site")) {
     New-Item -ItemType Directory -Force -Path $NetlifyReleasesDir | Out-Null
     Copy-Item -Force $ZipPath (Join-Path $NetlifyReleasesDir $ZipName)
+    if (Test-Path $ApkBuildPath) {
+        Copy-Item -Force $ApkBuildPath (Join-Path $NetlifyReleasesDir $ApkName)
+    }
     [System.IO.File]::WriteAllText((Join-Path $NetlifyReleasesDir "latest.json"), $Manifest, [System.Text.UTF8Encoding]::new($false))
 }
 
