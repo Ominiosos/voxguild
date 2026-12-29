@@ -211,6 +211,14 @@ class HomeShell extends StatelessWidget {
             selected: false,
             onTap: () => showJoinInviteDialog(context, c),
           ),
+          const SizedBox(height: 10),
+          const Tooltip(
+            message: 'Ominiosos • Sociedade Secreta',
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 2),
+              child: OminiososMonogram(height: 17, opacity: 0.78),
+            ),
+          ),
         ],
       ),
     );

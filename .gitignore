@@ -39,6 +39,7 @@ voice-go/tmp/
 
 # Flutter / Dart
 VoxGuild-Desktop/
+BadRolls-Desktop/
 client-flutter/.dart_tool/
 client-flutter/.flutter-plugins
 client-flutter/.flutter-plugins-dependencies

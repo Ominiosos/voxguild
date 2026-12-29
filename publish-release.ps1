@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.1",
-    [int]$BuildNumber = 17,
+    [string]$Version = "1.0.2",
+    [int]$BuildNumber = 18,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.1 (Ominiosos): Correção de presença Online/Offline em tempo real, indicador ao vivo de amigos em chamada de voz, logo oficial BadRolls ampliada em PNG 100% transparente sem fundo quadrado e recursos completos de RPG e comunidade!"
+    [string]$Notes = "BadRolls v1.0.2 (Ominiosos): Executável nativo BadRolls.exe com ícone PNG 100% transparente ampliado na barra de tarefas (sem quadrado preto), presença Online/Offline em tempo real e recursos completos de RPG e comunidade!"
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,22 +12,25 @@ $FlutterBin = "C:\Users\Leruya\dev\flutter\bin\flutter.bat"
 $ClientDir = Join-Path $Root "client-flutter"
 $ReleaseBuildDir = Join-Path $ClientDir "build\windows\x64\runner\Release"
 
-if (-not (Test-Path (Join-Path $ReleaseBuildDir "voxguild.exe"))) {
-    Write-Host "[1/4] Compilando cliente Windows Release BadRolls..." -ForegroundColor Cyan
+if (-not (Test-Path (Join-Path $ReleaseBuildDir "BadRolls.exe"))) {
+    Write-Host "[1/4] Compilando cliente Windows Release BadRolls.exe..." -ForegroundColor Cyan
     Push-Location $ClientDir
     & $FlutterBin --no-version-check build windows --release
     Pop-Location
 }
 
-Write-Host "[2/4] Sincronizando BadRolls Desktop local e atalhos da Área de Trabalho..." -ForegroundColor Cyan
-$LocalDesktopDir = Join-Path $Root "VoxGuild-Desktop"
+Write-Host "[2/4] Sincronizando BadRolls-Desktop local e atalhos da Área de Trabalho..." -ForegroundColor Cyan
+# Encerrar instância antiga voxguild.exe se ainda estiver aberta com o ícone antigo travado
+Get-Process -Name "voxguild","BadRolls" -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -like "$Root\*"
+} | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 400
+
+$LocalDesktopDir = Join-Path $Root "BadRolls-Desktop"
 New-Item -ItemType Directory -Force -Path $LocalDesktopDir | Out-Null
-try {
-    Copy-Item -Recurse -Force "$ReleaseBuildDir\*" $LocalDesktopDir
-    Remove-Item -Force "$LocalDesktopDir\voxguild_old_*.exe" -ErrorAction SilentlyContinue
-} catch {
-    Write-Host " (Aviso: BadRolls aberto no momento; sincronizará automaticamente ao reabrir pelo executável da Área de Trabalho)" -ForegroundColor Yellow
-}
+Copy-Item -Recurse -Force "$ReleaseBuildDir\*" $LocalDesktopDir
+Remove-Item -Force "$LocalDesktopDir\*_old_*" -ErrorAction SilentlyContinue
+
 if ($ServerUrl -ne "") {
     $localCfg = @{ apiBaseUrl = $ServerUrl } | ConvertTo-Json
     [System.IO.File]::WriteAllText((Join-Path $LocalDesktopDir "server_config.json"), $localCfg, [System.Text.UTF8Encoding]::new($false))
@@ -42,16 +45,32 @@ if ((Test-Path $CscExe) -and (Test-Path $LauncherSrc) -and ($UserDesktop -ne "")
     & $CscExe /nologo /target:winexe /optimize+ "/win32icon:$AppIcon" "/out:$BadRollsDesktopExe" /r:System.Windows.Forms.dll $LauncherSrc | Out-Null
     $LegacyDesktopExe = Join-Path $UserDesktop "VoxGuild.exe"
     if (Test-Path $LegacyDesktopExe) {
-        Copy-Item -Force $BadRollsDesktopExe $LegacyDesktopExe -ErrorAction SilentlyContinue
+        Remove-Item -Force $LegacyDesktopExe -ErrorAction SilentlyContinue
     }
 }
+
+# Forçar atualização imediata do cache de ícones do Windows Explorer / Barra de Tarefas
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class IconCacheHelper {
+    [DllImport("shell32.dll")]
+    public static extern void SHChangeNotify(int wEventId, int uFlags, IntPtr dwItem1, IntPtr dwItem2);
+}
+"@ -ErrorAction SilentlyContinue
+    [IconCacheHelper]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+    & ie4uinit.exe -show | Out-Null
+} catch {}
 
 Write-Host "[3/4] Empacotando BadRolls v$Version para distribuição e Auto-Update..." -ForegroundColor Cyan
 $StageDir = Join-Path $env:TEMP "badrolls_pkg_$Version"
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 Copy-Item -Recurse -Force "$ReleaseBuildDir\*" $StageDir
-Remove-Item -Force "$StageDir\voxguild_old_*.exe" -ErrorAction SilentlyContinue
+Remove-Item -Force "$StageDir\*_old_*" -ErrorAction SilentlyContinue
+# Manter cópia voxguild.exe dentro do .zip para auto-update transparente de quem estava na v0.8.6..v1.0.1
+Copy-Item -Force (Join-Path $StageDir "BadRolls.exe") (Join-Path $StageDir "voxguild.exe")
 
 if ($ServerUrl -ne "") {
     $cfgJson = @{ apiBaseUrl = $ServerUrl } | ConvertTo-Json

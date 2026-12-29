@@ -10,8 +10,8 @@ namespace BadRollsLauncher
     {
         private const string RepoRoot = @"C:\Users\Leruya\antigravity\VoxGuild";
         private static readonly string ReleaseDir = Path.Combine(RepoRoot, @"client-flutter\build\windows\x64\runner\Release");
-        private static readonly string AppDir = Path.Combine(RepoRoot, "VoxGuild-Desktop");
-        private static readonly string TargetExe = Path.Combine(AppDir, "voxguild.exe");
+        private static readonly string AppDir = Path.Combine(RepoRoot, "BadRolls-Desktop");
+        private static readonly string TargetExe = Path.Combine(AppDir, "BadRolls.exe");
         private static readonly string DefaultCloudUrl = "https://voxguild-api.onrender.com";
 
         [STAThread]
@@ -20,6 +20,7 @@ namespace BadRollsLauncher
             try
             {
                 Directory.CreateDirectory(AppDir);
+                CleanupOldFiles();
                 SyncLatestReleaseIfAvailable();
                 EnsureServerConfig();
 
@@ -54,9 +55,21 @@ namespace BadRollsLauncher
             }
         }
 
+        private static void CleanupOldFiles()
+        {
+            try
+            {
+                foreach (string oldFile in Directory.GetFiles(AppDir, "*_old_*", SearchOption.AllDirectories))
+                {
+                    try { File.Delete(oldFile); } catch { }
+                }
+            }
+            catch { }
+        }
+
         private static void SyncLatestReleaseIfAvailable()
         {
-            string releaseExe = Path.Combine(ReleaseDir, "voxguild.exe");
+            string releaseExe = Path.Combine(ReleaseDir, "BadRolls.exe");
             string releaseAot = Path.Combine(ReleaseDir, @"data\app.so");
             string installedAot = Path.Combine(AppDir, @"data\app.so");
 
@@ -70,8 +83,12 @@ namespace BadRollsLauncher
             {
                 var srcInfo = new FileInfo(releaseAot);
                 var dstInfo = new FileInfo(installedAot);
+                var srcExe = new FileInfo(releaseExe);
+                var dstExe = new FileInfo(TargetExe);
                 needsSync = srcInfo.LastWriteTimeUtc > dstInfo.LastWriteTimeUtc.AddSeconds(1)
-                            || srcInfo.Length != dstInfo.Length;
+                            || srcInfo.Length != dstInfo.Length
+                            || srcExe.LastWriteTimeUtc > dstExe.LastWriteTimeUtc.AddSeconds(1)
+                            || srcExe.Length != dstExe.Length;
             }
 
             if (!needsSync)
@@ -81,15 +98,14 @@ namespace BadRollsLauncher
 
             try
             {
-                CopyDirectory(ReleaseDir, AppDir);
+                CopyDirectoryWithRenameFallback(ReleaseDir, AppDir);
             }
             catch
             {
-                // Se uma instância já estiver aberta usando as DLLs, apenas abre uma nova janela sem travar
             }
         }
 
-        private static void CopyDirectory(string sourceDir, string destDir)
+        private static void CopyDirectoryWithRenameFallback(string sourceDir, string destDir)
         {
             Directory.CreateDirectory(destDir);
 
@@ -100,7 +116,7 @@ namespace BadRollsLauncher
                 {
                     continue;
                 }
-                if (fileName.StartsWith("voxguild_old_", StringComparison.OrdinalIgnoreCase))
+                if (fileName.IndexOf("_old_", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     continue;
                 }
@@ -112,13 +128,26 @@ namespace BadRollsLauncher
                 }
                 catch
                 {
+                    // NTFS allows renaming a running .exe/.dll so the new binary can take its place immediately!
+                    try
+                    {
+                        if (File.Exists(destFile))
+                        {
+                            string moved = destFile + "_old_" + DateTime.UtcNow.Ticks;
+                            File.Move(destFile, moved);
+                        }
+                        File.Copy(filePath, destFile, true);
+                    }
+                    catch
+                    {
+                    }
                 }
             }
 
             foreach (string subDir in Directory.GetDirectories(sourceDir))
             {
                 string subName = Path.GetFileName(subDir);
-                CopyDirectory(subDir, Path.Combine(destDir, subName));
+                CopyDirectoryWithRenameFallback(subDir, Path.Combine(destDir, subName));
             }
         }
 

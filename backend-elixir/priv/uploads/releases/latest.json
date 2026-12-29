@@ -1,15 +1,15 @@
 {
-    "version":  "1.0.1",
-    "buildNumber":  17,
-    "filename":  "BadRolls-Windows-v1.0.1.zip",
-    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.1.zip",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.1.zip",
-    "sizeBytes":  22835471,
-    "sha256":  "f9972421c45611da2d5bbdbc06acc29993d4d39aa091f42f7586b6345c64756c",
-    "releaseNotes":  "BadRolls v1.0.1 (Ominiosos): Correção de presença Online/Offline em tempo real, indicador ao vivo de amigos em chamada de voz, logo oficial BadRolls ampliada em PNG 100% transparente sem fundo quadrado e recursos completos de RPG e comunidade!",
-    "publishedAt":  "2026-12-29T13:22:48.3284237Z",
-    "androidFilename":  "BadRolls-Android-v1.0.1.apk",
-    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.1/BadRolls-Android-v1.0.1.apk",
-    "androidSizeBytes":  88295931,
-    "androidSha256":  "0ee9dffc73c40183c977f2a74da8e375c89b636a47ac5ba4ed9e79a709195509"
+    "version":  "1.0.2",
+    "buildNumber":  18,
+    "filename":  "BadRolls-Windows-v1.0.2.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.2.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.2.zip",
+    "sizeBytes":  23339552,
+    "sha256":  "aa657c917d6618ba1f7ab0842def9e43b15b69338fd53d996f53cb030b7ec923",
+    "releaseNotes":  "BadRolls v1.0.2 (Ominiosos): Executável nativo BadRolls.exe com ícone PNG 100% transparente ampliado na barra de tarefas (sem quadrado preto), presença Online/Offline em tempo real e recursos completos de RPG e comunidade!",
+    "publishedAt":  "2026-12-29T18:51:36.7418851Z",
+    "androidFilename":  "BadRolls-Android-v1.0.2.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.2/BadRolls-Android-v1.0.2.apk",
+    "androidSizeBytes":  88617556,
+    "androidSha256":  "18f07b90433a48fd3de068d0abd896914997adb276a3a868c05369ceea830c99"
 }

@@ -94,7 +94,7 @@ BEGIN
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "BadRolls" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Ominiosos. All rights reserved." "\0"
-            VALUE "OriginalFilename", "voxguild.exe" "\0"
+            VALUE "OriginalFilename", "BadRolls.exe" "\0"
             VALUE "ProductName", "BadRolls" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

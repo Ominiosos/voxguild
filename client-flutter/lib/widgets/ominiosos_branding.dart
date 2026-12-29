@@ -167,51 +167,38 @@ class _HypnoRingsPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Official `OMINIOƧ0S` Brandbook wordmark with occult vertical-slit eye glyph.
+/// Official `OMINIOƧ0S` logo asset from the Ominiosos Brandbook (transparent PNG).
 class OminiososWordmark extends StatelessWidget {
   const OminiososWordmark({
     super.key,
     this.fontSize = 13,
     this.showSubtitle = false,
+    this.stacked = false,
   });
 
   final double fontSize;
   final bool showSubtitle;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
+    final logoHeight = stacked ? (fontSize * 3.8) : (fontSize * 1.95);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _OccultEyeGlyph(size: fontSize * 1.15),
-            const SizedBox(width: 2),
-            Text(
-              'MINIO',
-              style: TextStyle(
-                fontFamily: 'Raleway',
-                fontWeight: FontWeight.w900,
-                fontSize: fontSize,
-                letterSpacing: 1.8,
-                color: VoxColors.ominiososCream,
-              ),
-            ),
-            Text(
-              '20S',
-              style: TextStyle(
-                fontFamily: 'Raleway',
-                fontWeight: FontWeight.w900,
-                fontSize: fontSize,
-                letterSpacing: 1.5,
-                color: VoxColors.ominiososGold,
-              ),
-            ),
-          ],
+        Image.asset(
+          stacked
+              ? 'assets/images/ominiosos_stacked.png'
+              : 'assets/images/ominiosos_logo.png',
+          height: logoHeight,
+          fit: BoxFit.contain,
+          alignment: Alignment.centerLeft,
+          filterQuality: FilterQuality.high,
+          isAntiAlias: true,
         ),
-        if (showSubtitle)
+        if (showSubtitle) ...[
+          const SizedBox(height: 5),
           Text(
             'DEPARTAMENTO DE CONSPIRAÇÕES LÚDICAS',
             style: TextStyle(
@@ -222,47 +209,36 @@ class OminiososWordmark extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
+        ],
       ],
     );
   }
 }
 
-class _OccultEyeGlyph extends StatelessWidget {
-  const _OccultEyeGlyph({required this.size});
-  final double size;
+/// Official `Ƨ0S` Spectra Yellow monogram seal (transparent PNG).
+class OminiososMonogram extends StatelessWidget {
+  const OminiososMonogram({
+    super.key,
+    this.height = 18,
+    this.opacity = 0.88,
+  });
+
+  final double height;
+  final double opacity;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _OccultEyePainter()),
+    return Opacity(
+      opacity: opacity,
+      child: Image.asset(
+        'assets/images/ominiosos_monogram.png',
+        height: height,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        isAntiAlias: true,
+      ),
     );
   }
-}
-
-class _OccultEyePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.width / 2;
-    final goldStroke = Paint()
-      ..color = VoxColors.ominiososGold
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (size.width * 0.14).clamp(1.3, 2.4)
-      ..isAntiAlias = true;
-
-    canvas.drawCircle(c, r * 0.84, goldStroke);
-    final pupil = Path()
-      ..moveTo(c.dx, c.dy - r * 0.54)
-      ..quadraticBezierTo(c.dx + r * 0.24, c.dy, c.dx, c.dy + r * 0.54)
-      ..quadraticBezierTo(c.dx - r * 0.24, c.dy, c.dx, c.dy - r * 0.54)
-      ..close();
-    canvas.drawPath(pupil, Paint()..color = VoxColors.ominiososGold);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Renders Discord + BadRolls rich markdown:
