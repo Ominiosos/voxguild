@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.6",
-    [int]$BuildNumber = 22,
+    [string]$Version = "1.1.0",
+    [int]$BuildNumber = 23,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "v1.0.6 (Ominiosos): Remoção dos elementos de Mesa de RPG e Mesa Pronta da rede social base (preparando integração separada com o sistema BadRolls), Mosaico Responsivo de Call (50/50, 2+1, 2x2...) e Chat Lateral estilo Discord!"
+    [string]$Notes = "v1.1.0 (Sussurros • Ominiosos): Nova tela Início com resumo de notificações e radar de onde seus amigos estão em voz, salas de call dinâmicas com 3 modos ao vivo (Grade, Mesa de Pôquer interativa com 8 lugares e Quadro Colaborativo para desenhar, escrever e colar fotos), animação de entrada e Diagnóstico de Conexão & Voz em Configurações!"
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,11 +41,13 @@ $LauncherSrc = Join-Path $Root "tools\VoxGuildLauncher.cs"
 $AppIcon = Join-Path $ClientDir "windows\runner\resources\app_icon.ico"
 $UserDesktop = [Environment]::GetFolderPath("Desktop")
 if ((Test-Path $CscExe) -and (Test-Path $LauncherSrc) -and ($UserDesktop -ne "")) {
-    $BadRollsDesktopExe = Join-Path $UserDesktop "BadRolls.exe"
-    & $CscExe /nologo /target:winexe /optimize+ "/win32icon:$AppIcon" "/out:$BadRollsDesktopExe" /r:System.Windows.Forms.dll $LauncherSrc | Out-Null
-    $LegacyDesktopExe = Join-Path $UserDesktop "VoxGuild.exe"
-    if (Test-Path $LegacyDesktopExe) {
-        Remove-Item -Force $LegacyDesktopExe -ErrorAction SilentlyContinue
+    $SussurrosDesktopExe = Join-Path $UserDesktop "Sussurros.exe"
+    & $CscExe /nologo /target:winexe /optimize+ "/win32icon:$AppIcon" "/out:$SussurrosDesktopExe" /r:System.Windows.Forms.dll $LauncherSrc | Out-Null
+    foreach ($legacyName in @("VoxGuild.exe", "BadRolls.exe")) {
+        $LegacyDesktopExe = Join-Path $UserDesktop $legacyName
+        if (Test-Path $LegacyDesktopExe) {
+            Remove-Item -Force $LegacyDesktopExe -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -135,8 +137,8 @@ if (Test-Path (Join-Path $Root "netlify-site")) {
     [System.IO.File]::WriteAllText((Join-Path $NetlifyReleasesDir "latest.json"), $Manifest, [System.Text.UTF8Encoding]::new($false))
 }
 
-Write-Host "[4/4] BadRolls v$Version publicado e Área de Trabalho atualizada com sucesso!" -ForegroundColor Green
-Write-Host " -> Desktop Exe  : $(Join-Path ([Environment]::GetFolderPath('Desktop')) 'BadRolls.exe')"
+Write-Host "[4/4] Sussurros v$Version publicado e Área de Trabalho atualizada com sucesso!" -ForegroundColor Green
+Write-Host " -> Desktop Exe  : $(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sussurros.exe')"
 Write-Host " -> Arquivo .zip : $ZipPath ($([math]::Round($FileInfo.Length / 1MB, 1)) MB)"
 Write-Host " -> Site Nuvem   : $CdnBaseUrl"
 Write-Host " -> API Updater  : $ServerUrl/api/releases/latest"

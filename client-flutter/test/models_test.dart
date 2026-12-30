@@ -1,15 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voxguild/core/gif_studio.dart';
 import 'package:voxguild/core/preferences.dart';
 import 'package:voxguild/core/security.dart';
 import 'package:voxguild/core/theme.dart';
+import 'package:voxguild/main.dart';
+import 'package:voxguild/models/lounge_models.dart';
 import 'package:voxguild/models/models.dart';
 import 'package:voxguild/services/update_service.dart';
 import 'package:voxguild/services/voice_service.dart';
 import 'package:voxguild/state/app_controller.dart';
+import 'package:voxguild/widgets/home_shell.dart';
+import 'package:voxguild/widgets/overview_home_view.dart';
+import 'package:voxguild/widgets/voice_lounge_modes.dart';
 import 'package:voxguild/widgets/voice_view.dart';
 
 void main() {
@@ -318,5 +324,52 @@ void main() {
     // 9 people on desktop -> [3, 3, 3]
     final p9 = VoiceStageLayoutSolver.solve(count: 9, availWidth: 1000, availHeight: 620);
     expect(p9.rowCounts, [3, 3, 3]);
+  });
+
+  test('WhiteboardStroke, WhiteboardNote, WhiteboardImageItem and UI shells compile & serialize cleanly', () {
+    expect(const VoxGuildApp(), isA<VoxGuildApp>());
+    expect(HomeShell, isNotNull);
+    expect(OverviewHomeView, isNotNull);
+    expect(PokerTableStageView, isNotNull);
+    expect(CollaborativeWhiteboardStageView, isNotNull);
+
+    final stroke = WhiteboardStroke(
+      id: 'st-1',
+      authorId: 'u-1',
+      colorHex: '#FFC400',
+      strokeWidth: 3.5,
+      isHighlighter: false,
+      points: const [Offset(0.1234, 0.5678), Offset(0.8, 0.9)],
+    );
+    final parsedStroke = WhiteboardStroke.fromJson(stroke.toJson());
+    expect(parsedStroke.id, 'st-1');
+    expect(parsedStroke.colorHex, '#FFC400');
+    expect(parsedStroke.points.length, 2);
+    expect(parsedStroke.points.first.dx, closeTo(0.1234, 0.001));
+
+    const note = WhiteboardNote(
+      id: 'nt-1',
+      authorId: 'u-1',
+      authorName: 'Leruya',
+      text: 'Plano da call',
+      colorHex: '#1FD18A',
+      x: 0.4,
+      y: 0.5,
+    );
+    final movedNote = WhiteboardNote.fromJson(note.copyWithPosition(0.65, 0.72).toJson());
+    expect(movedNote.text, 'Plano da call');
+    expect(movedNote.x, closeTo(0.65, 0.001));
+
+    const img = WhiteboardImageItem(
+      id: 'im-1',
+      authorId: 'u-1',
+      imageUrl: '/api/media/board1.png',
+      x: 0.5,
+      y: 0.5,
+      widthFactor: 0.24,
+    );
+    final parsedImg = WhiteboardImageItem.fromJson(img.toJson());
+    expect(parsedImg.imageUrl, '/api/media/board1.png');
+    expect(parsedImg.widthFactor, closeTo(0.24, 0.001));
   });
 }

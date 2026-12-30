@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../core/theme.dart';
+import '../models/lounge_models.dart';
 import '../models/models.dart';
 import '../services/voice_service.dart';
 import '../state/app_controller.dart';
@@ -14,6 +15,7 @@ import 'friends_view.dart';
 import 'screen_share_picker.dart';
 import 'soundboard_dialog.dart';
 import 'user_settings_dialog.dart';
+import 'voice_lounge_modes.dart';
 
 /// Computed Discord-style responsive stage mosaic geometry for `count` call tiles.
 class VoiceStageGridPlan {
@@ -418,42 +420,60 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                         ),
                       ],
                       const Spacer(),
-                      if (focusedEntry != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => setState(() {
-                              _focusedTileId = null;
-                              _cinemaHideStrip = false;
-                            }),
-                            child: Container(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: VoxColors.graphiteElevated,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: VoxColors.graphiteBorder),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.grid_view_rounded,
-                                      size: 15, color: VoxColors.ominiososGold),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Grade',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: VoxColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                      // 3-Mode Room Switcher: Grade (Retângulos) | Mesa (Pôquer/Lugares) | Quadro (Desenho)
+                      Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          color: VoxColors.graphiteSidebar,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: VoxColors.graphiteBorder),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _ModeSegmentPill(
+                              icon: Icons.grid_view_rounded,
+                              label: 'Grade',
+                              selected: focusedEntry == null &&
+                                  c.voiceStageMode == VoiceStageMode.grid,
+                              onTap: () {
+                                setState(() {
+                                  _focusedTileId = null;
+                                  _cinemaHideStrip = false;
+                                });
+                                c.setVoiceStageMode(VoiceStageMode.grid);
+                              },
+                            ),
+                            _ModeSegmentPill(
+                              icon: Icons.table_restaurant_rounded,
+                              label: 'Mesa',
+                              selected: focusedEntry == null &&
+                                  c.voiceStageMode == VoiceStageMode.table,
+                              onTap: () {
+                                setState(() {
+                                  _focusedTileId = null;
+                                  _cinemaHideStrip = false;
+                                });
+                                c.setVoiceStageMode(VoiceStageMode.table);
+                              },
+                            ),
+                            _ModeSegmentPill(
+                              icon: Icons.draw_rounded,
+                              label: 'Quadro',
+                              selected: focusedEntry == null &&
+                                  c.voiceStageMode == VoiceStageMode.whiteboard,
+                              onTap: () {
+                                setState(() {
+                                  _focusedTileId = null;
+                                  _cinemaHideStrip = false;
+                                });
+                                c.setVoiceStageMode(VoiceStageMode.whiteboard);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
                       Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -656,7 +676,7 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     ),
                   ),
 
-                // Main Adaptive Stage: Responsive Mosaic (1..N) or Focused Spotlight
+                // Main Adaptive Stage: Responsive Mosaic (1..N), Poker Table, Whiteboard, or Focused Spotlight
                 Expanded(
                   child: focusedEntry != null
                       ? _buildFocusedSpotlightStage(
@@ -666,7 +686,11 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                           focusedEntry,
                           entries,
                         )
-                      : _buildResponsiveMosaicStage(context, c, diag, entries),
+                      : c.voiceStageMode == VoiceStageMode.table
+                          ? PokerTableStageView(controller: c)
+                          : c.voiceStageMode == VoiceStageMode.whiteboard
+                              ? CollaborativeWhiteboardStageView(controller: c)
+                              : _buildResponsiveMosaicStage(context, c, diag, entries),
                 ),
 
                 // PTT Hold Pill
@@ -1807,6 +1831,56 @@ class _StagePillButton extends StatelessWidget {
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: accentGold ? VoxColors.ominiososGold : VoxColors.ominiososCream,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeSegmentPill extends StatelessWidget {
+  const _ModeSegmentPill({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutQuart,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? VoxColors.ominiososGold : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? VoxColors.ominiososBlack : VoxColors.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? VoxColors.ominiososBlack : VoxColors.textSecondary,
               ),
             ),
           ],

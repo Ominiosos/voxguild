@@ -85,6 +85,7 @@ defmodule VoxGuildWeb.VoiceChannel do
         cameraOn: false,
         screenSharing: false,
         audioLevel: 0,
+        seatIndex: nil,
         joinedAt: System.system_time(:second)
       })
 
@@ -106,6 +107,7 @@ defmodule VoxGuildWeb.VoiceChannel do
       |> maybe_put(:cameraOn, payload["cameraOn"])
       |> maybe_put(:screenSharing, payload["screenSharing"])
       |> maybe_put(:audioLevel, payload["audioLevel"])
+      |> maybe_put(:seatIndex, payload["seatIndex"])
     end)
 
     broadcast!(socket, "participant_state", %{
@@ -116,10 +118,34 @@ defmodule VoxGuildWeb.VoiceChannel do
       pttMode: payload["pttMode"],
       cameraOn: payload["cameraOn"],
       screenSharing: payload["screenSharing"],
-      audioLevel: payload["audioLevel"]
+      audioLevel: payload["audioLevel"],
+      seatIndex: payload["seatIndex"]
     })
 
     broadcast_room_summary(socket)
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_in("room_activity", payload, socket) do
+    user = socket.assigns.current_user
+
+    if payload["kind"] == "seat_select" do
+      seat = payload["seatIndex"]
+
+      Presence.update(socket, user.id, fn meta ->
+        Map.put(meta, :seatIndex, seat)
+      end)
+    end
+
+    broadcast!(socket, "room_activity", %{
+      fromUserId: user.id,
+      displayName: socket.assigns[:effective_name] || user.display_name,
+      kind: payload["kind"],
+      seatIndex: payload["seatIndex"],
+      data: payload["data"]
+    })
+
     {:noreply, socket}
   end
 

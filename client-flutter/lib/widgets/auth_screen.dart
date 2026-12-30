@@ -207,69 +207,89 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 42),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const OminiososWordmark(fontSize: 15, showSubtitle: true),
-                            const Spacer(),
-                            Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxHeight: 390, maxWidth: 430),
-                                child: Image.asset(
-                                  'assets/images/badrolls_logo.png',
-                                  fit: BoxFit.contain,
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 520),
+                          curve: Curves.easeOutExpo,
+                          builder: (context, t, child) => Opacity(
+                            opacity: t,
+                            child: Transform.translate(
+                              offset: Offset((1.0 - t) * -18.0, 0),
+                              child: child,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const OminiososWordmark(fontSize: 15, showSubtitle: true),
+                              const Spacer(),
+                              Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 38, vertical: 34),
+                                  decoration: BoxDecoration(
+                                    color: VoxColors.graphiteSidebar.withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: VoxColors.ominiososGold.withValues(alpha: 0.32),
+                                    ),
+                                  ),
+                                  child: const OminiososWordmark(
+                                    stacked: true,
+                                    fontSize: 28,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: VoxColors.ominiososGold,
-                                borderRadius: BorderRadius.circular(4),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: VoxColors.ominiososGold,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'REDE SECRETA • OMINIOSOS',
+                                  style: TextStyle(
+                                    color: VoxColors.ominiososBlack,
+                                    fontFamily: 'JetBrainsMono',
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
                               ),
-                              child: const Text(
-                                'ACESSO RESTRITO • NÍVEL ELYSIUM',
+                              const SizedBox(height: 14),
+                              const Text(
+                                'Sussurros.',
                                 style: TextStyle(
-                                  color: VoxColors.ominiososBlack,
-                                  fontFamily: 'JetBrainsMono',
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.8,
+                                  fontFamily: 'Raleway',
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 40,
+                                  color: VoxColors.ominiososCream,
+                                  letterSpacing: -0.6,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Roll For Your Life.',
-                              style: TextStyle(
-                                fontFamily: 'Raleway',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 36,
-                                color: VoxColors.ominiososCream,
-                                letterSpacing: -0.6,
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Comunidades privadas, chamadas de voz e vídeo WebRTC P2P de ultrabaixa latência, modos Mesa e Quadro colaborativo ao vivo, compartilhamento de tela e chat em tempo real da Ominiosos.',
+                                style: TextStyle(
+                                  color: VoxColors.textSecondary,
+                                  fontSize: 14.5,
+                                  height: 1.55,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'Comunidades privadas, chamadas de voz e vídeo WebRTC P2P de ultrabaixa latência, compartilhamento de tela, tópicos, enquetes e chat em tempo real da sociedade secreta Ominiosos.',
-                              style: TextStyle(
-                                color: VoxColors.textSecondary,
-                                fontSize: 14.5,
-                                height: 1.55,
+                              const SizedBox(height: 20),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: const [
+                                  _LoreChip('Voz WebRTC P2P Direta'),
+                                  _LoreChip('Salas em Grade, Mesa & Quadro'),
+                                  _LoreChip('Radar de Amigos Ao Vivo'),
+                                ],
                               ),
-                            ),
-                            const SizedBox(height: 20),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: const [
-                                _LoreChip('Voz WebRTC P2P Direta'),
-                                _LoreChip('Tela & Câmera em HD'),
-                                _LoreChip('Comunidades & Tópicos'),
-                              ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -281,9 +301,20 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Center(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(28),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 450),
-                    child: Container(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 560),
+                    curve: Curves.easeOutExpo,
+                    builder: (context, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, (1.0 - t) * 18.0),
+                        child: child,
+                      ),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 450),
+                      child: Container(
                       padding: const EdgeInsets.all(28),
                       decoration: BoxDecoration(
                         color: VoxColors.graphiteSidebar,
@@ -340,15 +371,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           const SizedBox(height: 16),
                           if (!wide) ...[
-                            Center(
-                              child: Image.asset(
-                                'assets/images/badrolls_logo.png',
-                                width: 188,
-                                height: 188,
-                                fit: BoxFit.contain,
-                              ),
+                            const Center(
+                              child: OminiososWordmark(stacked: true, fontSize: 20),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
                           ],
                           Text(
                             _isRegister ? 'Assinar Pacto de Iniciação' : 'Identifique-se no Santuário',
@@ -626,7 +652,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                         ? 'Selar Pacto e Entrar'
                                         : (selectedReauth != null
                                             ? 'Acessar como ${selectedReauth.user.displayName}'
-                                            : 'Adentrar BadRolls'),
+                                            : 'Adentrar Sussurros'),
                                   ),
                           ),
                           const SizedBox(height: 12),
@@ -648,6 +674,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),

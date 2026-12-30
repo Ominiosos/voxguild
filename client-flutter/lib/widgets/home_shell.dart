@@ -11,8 +11,8 @@ import 'chat_view.dart';
 import 'common_widgets.dart';
 import 'dialogs.dart';
 import 'friends_view.dart';
-import 'nettest_dialog.dart';
 import 'ominiosos_branding.dart';
+import 'overview_home_view.dart';
 import 'user_settings_dialog.dart';
 import 'voice_view.dart';
 
@@ -45,18 +45,31 @@ class HomeShell extends StatelessWidget {
           backgroundColor: VoxColors.graphiteSidebar,
           title: Text(
             controller.activeSection == ActiveSection.dms
-                ? (controller.viewingFriendsHub
-                    ? 'Círculo de Pactos'
-                    : (controller.selectedDm?.peer.displayName ?? 'Mensagens Diretas'))
-                : (controller.selectedServer?.name ?? 'BadRolls'),
+                ? (controller.viewingOverviewHub
+                    ? 'Início'
+                    : (controller.viewingFriendsHub
+                        ? 'Amigos'
+                        : (controller.selectedDm?.peer.displayName ?? 'Mensagens Diretas')))
+                : (controller.selectedServer?.name ?? 'Sussurros'),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           actions: [
+            IconButton(
+              tooltip: 'Início e Resumo',
+              icon: Icon(
+                Icons.explore_rounded,
+                color: controller.activeSection == ActiveSection.dms &&
+                        controller.viewingOverviewHub
+                    ? VoxColors.ominiososGold
+                    : null,
+              ),
+              onPressed: () => controller.openDmSection(),
+            ),
             Stack(
               clipBehavior: Clip.none,
               children: [
                 IconButton(
-                  tooltip: 'Amigos & Pactos',
+                  tooltip: 'Amigos',
                   icon: Icon(
                     Icons.people_alt_rounded,
                     color: controller.activeSection == ActiveSection.dms &&
@@ -278,6 +291,34 @@ class HomeShell extends StatelessWidget {
                     children: [
                       ListTile(
                         dense: true,
+                        selected: c.viewingOverviewHub,
+                        selectedTileColor: VoxColors.graphiteElevated,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        leading: Icon(
+                          Icons.explore_rounded,
+                          size: 20,
+                          color: c.viewingOverviewHub
+                              ? VoxColors.ominiososGold
+                              : VoxColors.textSecondary,
+                        ),
+                        title: Text(
+                          'Início',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.viewingOverviewHub
+                                ? VoxColors.textPrimary
+                                : VoxColors.textSecondary,
+                          ),
+                        ),
+                        onTap: () {
+                          c.openDmSection();
+                          if (closeDrawerOnTap) Navigator.pop(context);
+                        },
+                      ),
+                      const SizedBox(height: 2),
+                      ListTile(
+                        dense: true,
                         selected: c.viewingFriendsHub,
                         selectedTileColor: VoxColors.graphiteElevated,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -289,7 +330,7 @@ class HomeShell extends StatelessWidget {
                               : VoxColors.textSecondary,
                         ),
                         title: Text(
-                          'Amigos & Pactos',
+                          'Amigos',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
@@ -323,7 +364,9 @@ class HomeShell extends StatelessWidget {
                       const SizedBox(height: 10),
                       const _SectionLabel('SUSSURROS DIRETOS'),
                       ...c.dmThreads.map((t) {
-                        final selected = !c.viewingFriendsHub && c.selectedDm?.id == t.id;
+                        final selected = !c.viewingOverviewHub &&
+                            !c.viewingFriendsHub &&
+                            c.selectedDm?.id == t.id;
                         return ListTile(
                           dense: true,
                           selected: selected,
@@ -428,13 +471,6 @@ class HomeShell extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Auditoria de Rede & Robôs (5s)',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.network_check_rounded,
-                        size: 18, color: VoxColors.emerald),
-                    onPressed: () => showNetworkBotTestDialog(context, c),
                   ),
                   IconButton(
                     tooltip: 'Microfone & Áudio',
@@ -599,44 +635,6 @@ class HomeShell extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(8),
       children: [
-        // Diagnostic Bot Room Quick Button
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () {
-              if (closeDrawerOnTap) Navigator.pop(context);
-              showNetworkBotTestDialog(context, c);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: VoxColors.graphiteDeepest,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: VoxColors.ominiososGold.withValues(alpha: 0.40)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.radar_rounded, size: 16, color: VoxColors.ominiososGold),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Testar Rede & Voz (3 Robôs)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: VoxColors.ominiososGold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-
         ...grouped.entries.map((entry) {
           final catName = entry.key;
           final catChannels = entry.value;
@@ -832,6 +830,9 @@ class HomeShell extends StatelessWidget {
       return VoiceStageView(controller: c, channel: c.activeVoiceChannel!);
     }
     if (c.activeSection == ActiveSection.dms) {
+      if (c.viewingOverviewHub) {
+        return OverviewHomeView(controller: c);
+      }
       if (c.viewingFriendsHub || c.selectedDm == null) {
         return FriendsHubView(controller: c);
       }
@@ -858,14 +859,9 @@ class HomeShell extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                'assets/images/badrolls_logo.png',
-                width: 220,
-                height: 220,
-                fit: BoxFit.contain,
-              ),
-              const SizedBox(height: 14),
-              Text('Bem-vindo ao BadRolls', style: Theme.of(context).textTheme.headlineSmall),
+              const OminiososWordmark(stacked: true, fontSize: 22),
+              const SizedBox(height: 18),
+              Text('Bem-vindo ao Sussurros', style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 6),
               const Text(
                 'Funde seu primeiro Santuário secreto ou apresente um código de convite da Ominiosos.',
@@ -1095,7 +1091,7 @@ class _BadRollsFloatingCrestButtonState
   Widget build(BuildContext context) {
     final active = widget.selected || _hovered;
     return Tooltip(
-      message: 'BadRolls • Amigos e Mensagens Diretas',
+      message: 'Sussurros • Início e Resumo',
       waitDuration: const Duration(milliseconds: 220),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -1106,43 +1102,47 @@ class _BadRollsFloatingCrestButtonState
           behavior: HitTestBehavior.opaque,
           child: SizedBox(
             width: 84,
-            height: 70,
+            height: 60,
             child: Stack(
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
-                AnimatedScale(
-                  scale: active ? 1.07 : 1.0,
-                  duration: const Duration(milliseconds: 160),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOutQuart,
-                  child: Container(
-                    width: 68,
-                    height: 68,
-                    decoration: active
-                        ? BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: VoxColors.ominiososGold.withValues(
-                                  alpha: widget.selected ? 0.28 : 0.16,
-                                ),
-                                blurRadius: 18,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          )
-                        : null,
-                    child: Image.asset(
-                      'assets/images/badrolls_logo.png',
-                      width: 68,
-                      height: 68,
-                      fit: BoxFit.contain,
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: widget.selected
+                        ? VoxColors.ominiososGold.withValues(alpha: 0.14)
+                        : (_hovered
+                            ? VoxColors.graphiteElevated
+                            : VoxColors.graphiteSidebar),
+                    borderRadius: BorderRadius.circular(active ? 15 : 18),
+                    border: Border.all(
+                      color: widget.selected
+                          ? VoxColors.ominiososGold.withValues(alpha: 0.65)
+                          : (_hovered
+                              ? VoxColors.ominiososGold.withValues(alpha: 0.35)
+                              : VoxColors.graphiteBorder),
                     ),
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: VoxColors.ominiososGold.withValues(
+                                alpha: widget.selected ? 0.22 : 0.12,
+                              ),
+                              blurRadius: 16,
+                            ),
+                          ]
+                        : null,
                   ),
+                  alignment: Alignment.center,
+                  child: const OminiososMonogram(height: 24, opacity: 1.0),
                 ),
                 if (widget.badgeCount > 0)
                   Positioned(
-                    right: 8,
+                    right: 12,
                     bottom: 2,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
@@ -1241,7 +1241,7 @@ class _UpdateReadyBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Nova edição BadRolls v${upd.version} liberada pela Ominiosos: ${upd.releaseNotes}',
+              'Nova edição Sussurros v${upd.version} liberada pela Ominiosos: ${upd.releaseNotes}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

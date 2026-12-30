@@ -24,7 +24,7 @@ Future<void> showNetworkBotTestDialog(
   await showGeneralDialog(
     context: context,
     barrierDismissible: false,
-    barrierLabel: 'Sala de Testes de Internet e Voz',
+    barrierLabel: 'Diagnóstico de Conexão e Voz',
     barrierColor: Colors.black.withValues(alpha: 0.78),
     transitionDuration: controller.userPrefs.reducedMotion
         ? Duration.zero
@@ -79,7 +79,7 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
   Process? _ttsProcess;
 
   _TestPhase _phase = _TestPhase.connecting;
-  String _headline = 'Entrando na Sala de Testes com os robôs...';
+  String _headline = 'Iniciando Diagnóstico de Conexão & Voz...';
   String? _errorDetails;
 
   Timer? _countdownTimer;
@@ -166,7 +166,7 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
           id: 'bot-atlas-eu',
           name: '🤖 Robô Atlas',
           region: 'Frankfurt • EU',
-          colorHex: '#F0B232',
+          colorHex: '#1FD18A',
         ),
       ];
 
@@ -196,7 +196,7 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
 
     setState(() {
       _phase = _TestPhase.connecting;
-      _headline = 'Conectando à Sala de Testes e chamando os robôs remotos...';
+      _headline = 'Conectando ao diagnóstico de rede e chamando os robôs remotos...';
       _errorDetails = null;
       _elapsedSec = 0.0;
       _localMicLevel = 0;
@@ -369,12 +369,12 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
             'Sua voz chega quase instantaneamente, ideal para jogos competitivos e conversas rápidas.',
       );
     }
-    if (ms <= 115 && _srvLossPct < 3.0) {
+    if (ms <= 145 && _srvLossPct < 3.0) {
       return (
         label: 'Muito Boa • Fluida',
         color: VoxColors.emerald,
         description:
-            'Atraso de 1 via para os robôs na nuvem EUA está excelente (<115 ms). Entre amigos no Brasil, a Rota Direta P2P ⚡ baixa para ~15–25 ms!',
+            'Conexão aprovada! Entre amigos no Brasil, a Rota Direta P2P ⚡ opera em ~15 a 25 ms.',
       );
     }
     if (ms <= 170) {
@@ -500,7 +500,7 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Sala de Testes de Internet & Voz com Robôs',
+                            'Diagnóstico de Conexão & Voz',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
@@ -523,10 +523,26 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                     ),
                     if (Platform.isWindows)
                       Tooltip(
-                        message: 'Ouvir os robôs falarem o resultado em voz alta',
+                        message: 'Ouvir o resultado falado em voz alta',
                         child: FilterChip(
                           selected: _speakVerdictAloud,
-                          label: const Text('🔊 Voz dos Robôs', style: TextStyle(fontSize: 11.5)),
+                          selectedColor: VoxColors.emeraldSoft,
+                          checkmarkColor: VoxColors.emerald,
+                          side: BorderSide(
+                            color: _speakVerdictAloud
+                                ? VoxColors.emerald.withValues(alpha: 0.65)
+                                : VoxColors.graphiteBorder,
+                          ),
+                          label: Text(
+                            '🔊 Voz dos Robôs',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: _speakVerdictAloud
+                                  ? VoxColors.emerald
+                                  : VoxColors.textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           onSelected: (v) {
                             setState(() => _speakVerdictAloud = v);
                             if (!v) {
@@ -680,11 +696,31 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                             ),
                           ),
 
-                          // 3 Robot Tiles
+                          // 3 Robot Tiles (Always Green #1FD18A when OK / heard — never yellow!)
                           ..._bots.map((bot) {
-                            final borderColor = bot.speaking
-                                ? VoxColors.emerald
-                                : (bot.joined ? VoxColors.blurple : VoxColors.graphiteBorder);
+                            final finishedOk = _phase == _TestPhase.finished &&
+                                bot.finalStatus == 'ok' &&
+                                bot.userConfirmedHeard;
+                            final finishedWarn = _phase == _TestPhase.finished &&
+                                bot.finalStatus == 'silent_mic';
+                            final finishedFail = _phase == _TestPhase.finished &&
+                                (!bot.userConfirmedHeard ||
+                                    (bot.finalStatus != 'ok' &&
+                                        bot.finalStatus != 'silent_mic'));
+
+                            final Color borderColor;
+                            if (finishedFail) {
+                              borderColor = VoxColors.crimson;
+                            } else if (finishedWarn) {
+                              borderColor = VoxColors.amber;
+                            } else if (bot.speaking || finishedOk) {
+                              borderColor = VoxColors.emerald;
+                            } else if (bot.joined) {
+                              borderColor = VoxColors.emerald.withValues(alpha: 0.55);
+                            } else {
+                              borderColor = VoxColors.graphiteBorder;
+                            }
+
                             return AnimatedOpacity(
                               duration: const Duration(milliseconds: 220),
                               opacity: bot.joined ? 1.0 : 0.45,
@@ -692,20 +728,22 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                                 width: 174,
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: VoxColors.graphiteSidebar,
+                                  color: finishedOk
+                                      ? const Color(0xFF071F1A)
+                                      : VoxColors.graphiteSidebar,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: borderColor,
-                                    width: bot.speaking ? 2.4 : 1.2,
+                                    width: (bot.speaking || finishedOk) ? 2.2 : 1.2,
                                   ),
                                 ),
                                 child: Column(
                                   children: [
                                     AvatarWithStatus(
                                       name: bot.name.replaceAll('🤖 ', ''),
-                                      colorHex: bot.colorHex,
+                                      colorHex: finishedOk ? '#1FD18A' : bot.colorHex,
                                       size: 52,
-                                      speaking: bot.speaking,
+                                      speaking: bot.speaking || finishedOk,
                                     ),
                                     const SizedBox(height: 10),
                                     Text(
@@ -729,9 +767,11 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: bot.speaking
+                                        color: (bot.speaking || finishedOk)
                                             ? VoxColors.emeraldSoft
-                                            : VoxColors.graphiteDeepest,
+                                            : (finishedFail
+                                                ? VoxColors.crimsonSoft
+                                                : VoxColors.graphiteDeepest),
                                         borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: Text(
@@ -740,14 +780,18 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                                             : (bot.speaking
                                                 ? '🔊 Emitindo som...'
                                                 : (_phase == _TestPhase.finished
-                                                    ? 'Diagnóstico pronto'
+                                                    ? (finishedOk
+                                                        ? '✓ Aprovado (OK)'
+                                                        : 'Diagnóstico pronto')
                                                     : 'Ouvindo você...')),
                                         style: TextStyle(
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
-                                          color: bot.speaking
+                                          color: (bot.speaking || finishedOk)
                                               ? VoxColors.emerald
-                                              : VoxColors.textSecondary,
+                                              : (finishedFail
+                                                  ? VoxColors.crimson
+                                                  : VoxColors.textSecondary),
                                         ),
                                       ),
                                     ),
@@ -757,19 +801,30 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                                         borderRadius: BorderRadius.circular(6),
                                         onTap: () => setState(() =>
                                             bot.userConfirmedHeard = !bot.userConfirmedHeard),
-                                        child: Padding(
+                                        child: Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: bot.userConfirmedHeard
+                                                ? VoxColors.emeraldSoft
+                                                : VoxColors.crimsonSoft,
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: bot.userConfirmedHeard
+                                                  ? VoxColors.emerald.withValues(alpha: 0.5)
+                                                  : VoxColors.crimson.withValues(alpha: 0.5),
+                                            ),
+                                          ),
                                           child: Text(
                                             bot.userConfirmedHeard
-                                                ? '✅ Eu ouvi'
+                                                ? '✓ Eu ouvi (OK)'
                                                 : '🔇 Não ouvi',
                                             style: TextStyle(
                                               fontSize: 10.5,
                                               color: bot.userConfirmedHeard
                                                   ? VoxColors.emerald
                                                   : VoxColors.crimson,
-                                              fontWeight: FontWeight.w600,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         ),
@@ -968,6 +1023,10 @@ class _NetworkBotTestRoomDialogState extends State<_NetworkBotTestRoomDialog> {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: VoxColors.emerald,
+                        foregroundColor: VoxColors.ominiososBlack,
+                      ),
                       onPressed: _closeRoom,
                       child: const Text('Concluir'),
                     ),

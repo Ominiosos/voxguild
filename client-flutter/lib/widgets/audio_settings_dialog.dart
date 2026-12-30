@@ -491,9 +491,9 @@ class _AudioSettingsDialogState extends State<_AudioSettingsDialog> {
                         Navigator.pop(context);
                         showNetworkBotTestDialog(context, widget.controller);
                       },
-                      icon: const Icon(Icons.smart_toy_outlined,
+                      icon: const Icon(Icons.network_check_rounded,
                           size: 16, color: VoxColors.emerald),
-                      label: const Text('Testar Internet na Sala com Robôs (5s)'),
+                      label: const Text('Diagnóstico de Conexão & Voz'),
                     ),
                     const Spacer(),
                     ElevatedButton(

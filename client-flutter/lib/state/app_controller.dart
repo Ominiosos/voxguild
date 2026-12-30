@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Offset;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/config.dart';
 import '../core/preferences.dart';
 import '../core/security.dart';
 import '../core/theme.dart';
+import '../models/lounge_models.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/realtime_client.dart';
@@ -190,8 +192,16 @@ class AppController extends ChangeNotifier {
 
   List<DmThread> dmThreads = [];
   DmThread? selectedDm;
-  bool viewingFriendsHub = true;
+  bool viewingOverviewHub = true;
+  bool viewingFriendsHub = false;
   FriendsTab activeFriendsTab = FriendsTab.online;
+
+  // Dynamic Voice Call Lounge Modes (Grid, Poker Table Seats, Collaborative Whiteboard)
+  VoiceStageMode voiceStageMode = VoiceStageMode.grid;
+  final Map<String, int> voiceSeatByUser = {};
+  List<WhiteboardStroke> whiteboardStrokes = [];
+  List<WhiteboardNote> whiteboardNotes = [];
+  List<WhiteboardImageItem> whiteboardImages = [];
   List<FriendshipEntry> friends = [];
   List<FriendshipEntry> incomingFriendRequests = [];
   List<FriendshipEntry> outgoingFriendRequests = [];
@@ -868,8 +878,20 @@ class AppController extends ChangeNotifier {
       dmThreads = results[1] as List<DmThread>;
       customAssets = results[2] as List<CustomEmojiAsset>;
       _applyFriendsOverview(results[3] as FriendsOverview);
+
+      // Subscribe to all user servers & warm voice/channel radar in background
+      // so the Início dashboard always knows where friends are across all servers!
+      for (final srv in servers) {
+        _realtime.joinTopic('server:${srv.id}');
+        unawaited(_warmServerRadarSilently(srv.id));
+      }
+
       if (selectedServer == null && servers.isNotEmpty) {
-        await selectServer(servers.first);
+        // Default landing on the smart Início Overview Hub while preloading first server
+        activeSection = ActiveSection.dms;
+        viewingOverviewHub = true;
+        viewingFriendsHub = false;
+        notifyListeners();
       } else {
         notifyListeners();
       }
@@ -894,6 +916,104 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> _warmServerRadarSilently(String serverId) async {
+    try {
+      final details = await api.getServerDetails(serverId);
+      final freshServer = VoxServer.fromJson(details['server'] as Map<String, dynamic>);
+      final freshChannels = (details['channels'] as List<dynamic>? ?? [])
+          .map((e) => Channel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final freshRoles = (details['roles'] as List<dynamic>? ?? [])
+          .map((e) => ServerRole.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final freshMembers = (details['members'] as List<dynamic>? ?? [])
+          .map((e) => ServerMember.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+      _serverBundleCache[serverId] = (
+        server: freshServer,
+        channels: freshChannels,
+        roles: freshRoles,
+        members: freshMembers,
+      );
+
+      final rawVoiceRooms = details['voiceRooms'];
+      if (rawVoiceRooms is Map) {
+        bool anyVoice = false;
+        rawVoiceRooms.forEach((cid, rawList) {
+          final chId = cid.toString();
+          if (activeVoiceChannel?.id == chId && _voice.connected) return;
+          if (rawList is List) {
+            final parsed = rawList
+                .whereType<Map>()
+                .map((m) => resolveVoiceParticipant(
+                      VoiceParticipant.fromJson(
+                        m.map((k, v) => MapEntry(k.toString(), v)),
+                      ),
+                    ))
+                .toList();
+            voiceRoomsByChannel[chId] = parsed;
+            if (parsed.isNotEmpty) anyVoice = true;
+          }
+        });
+        if (anyVoice) notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// All voice rooms across all your servers that currently have >=1 live participant.
+  List<({VoxServer server, Channel channel, List<VoiceParticipant> participants})>
+      get activeVoiceRoomsAcrossServers {
+    final out = <({VoxServer server, Channel channel, List<VoiceParticipant> participants})>[];
+    for (final srv in servers) {
+      final bundle = _serverBundleCache[srv.id];
+      final srvChannels =
+          (selectedServer?.id == srv.id && channels.isNotEmpty) ? channels : (bundle?.channels ?? const <Channel>[]);
+      for (final ch in srvChannels) {
+        if (ch.type != ChannelType.voice) continue;
+        final peers = activeVoiceChannel?.id == ch.id
+            ? voiceParticipants
+            : (voiceRoomsByChannel[ch.id] ?? const <VoiceParticipant>[]);
+        if (peers.isNotEmpty) {
+          out.add((server: srv, channel: ch, participants: peers));
+        }
+      }
+    }
+    return out;
+  }
+
+  int activeVoiceUserCountInServer(String serverId) {
+    int count = 0;
+    final bundle = _serverBundleCache[serverId];
+    final srvChannels = (selectedServer?.id == serverId && channels.isNotEmpty)
+        ? channels
+        : (bundle?.channels ?? const <Channel>[]);
+    for (final ch in srvChannels) {
+      if (ch.type != ChannelType.voice) continue;
+      final peers = activeVoiceChannel?.id == ch.id
+          ? voiceParticipants
+          : (voiceRoomsByChannel[ch.id] ?? const <VoiceParticipant>[]);
+      count += peers.length;
+    }
+    return count;
+  }
+
+  ({VoxServer server, Channel channel})? findVoiceLocationOfUser(String userId) {
+    for (final room in activeVoiceRoomsAcrossServers) {
+      if (room.participants.any((p) => p.userId == userId)) {
+        return (server: room.server, channel: room.channel);
+      }
+    }
+    return null;
+  }
+
+  Future<void> jumpToServerVoiceChannel(VoxServer server, Channel voiceCh) async {
+    if (selectedServer?.id != server.id) {
+      await selectServer(server);
+    }
+    await selectChannel(voiceCh);
+  }
+
   Future<void> openFriendsHub([FriendsTab? tab]) async {
     if (selectedChannel != null) {
       _realtime.leaveTopic('channel:${selectedChannel!.id}');
@@ -904,6 +1024,7 @@ class AppController extends ChangeNotifier {
     }
     activeSection = ActiveSection.dms;
     viewingVoiceStage = false;
+    viewingOverviewHub = false;
     viewingFriendsHub = true;
     if (tab != null) {
       activeFriendsTab = tab;
@@ -918,6 +1039,7 @@ class AppController extends ChangeNotifier {
 
   void setFriendsTab(FriendsTab tab) {
     activeFriendsTab = tab;
+    viewingOverviewHub = false;
     viewingFriendsHub = true;
     notifyListeners();
   }
@@ -966,9 +1088,6 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> selectServer(VoxServer server) async {
-    if (selectedServer != null && selectedServer!.id != server.id) {
-      _realtime.leaveTopic('server:${selectedServer!.id}');
-    }
     if (selectedDm != null) {
       _realtime.leaveTopic('dm:${selectedDm!.id}');
       selectedDm = null;
@@ -1146,7 +1265,8 @@ class AppController extends ChangeNotifier {
     }
     activeSection = ActiveSection.dms;
     viewingVoiceStage = false;
-    viewingFriendsHub = true;
+    viewingOverviewHub = true;
+    viewingFriendsHub = false;
     selectedDm = null;
     notifyListeners();
     try {
@@ -1156,7 +1276,7 @@ class AppController extends ChangeNotifier {
       ]);
       notifyListeners();
     } catch (e) {
-      reportError('Falha ao carregar Amigos e DMs', e, onRetry: openDmSection);
+      reportError('Falha ao carregar Início e Amigos', e, onRetry: openDmSection);
     }
   }
 
@@ -1166,6 +1286,7 @@ class AppController extends ChangeNotifier {
     }
     activeSection = ActiveSection.dms;
     viewingVoiceStage = false;
+    viewingOverviewHub = false;
     viewingFriendsHub = false;
     selectedDm = thread;
     replyingTo = null;
@@ -2108,6 +2229,11 @@ class AppController extends ChangeNotifier {
 
     activeVoiceChannel = channel;
     viewingVoiceStage = true;
+    voiceStageMode = VoiceStageMode.grid;
+    voiceSeatByUser.clear();
+    whiteboardStrokes = [];
+    whiteboardNotes = [];
+    whiteboardImages = [];
     voiceChatMessages = isDmVoice
         ? (_dmMessageCache[dmThreadId] ?? const [])
         : (_channelMessageCache[channel.id] ?? const []);
@@ -2219,6 +2345,11 @@ class AppController extends ChangeNotifier {
 
     activeVoiceChannel = null;
     viewingVoiceStage = false;
+    voiceStageMode = VoiceStageMode.grid;
+    voiceSeatByUser.clear();
+    whiteboardStrokes = [];
+    whiteboardNotes = [];
+    whiteboardImages = [];
     voiceSideChatOpen = false;
     voiceSideChatUnread = 0;
     voiceChatMessages = [];
@@ -2377,6 +2508,161 @@ class AppController extends ChangeNotifier {
         reportError('Erro ao abrir chat de ${channel.name}', e);
       }
     }
+  }
+
+  // ==============================
+  // Dynamic Voice Lounge Modes: Poker Table Seats & Multiplayer Whiteboard
+  // ==============================
+
+  void setVoiceStageMode(VoiceStageMode mode) {
+    if (voiceStageMode == mode) return;
+    voiceStageMode = mode;
+    final ch = activeVoiceChannel;
+    if (mode == VoiceStageMode.whiteboard && ch != null) {
+      _realtime.push('voice:${ch.id}', 'room_activity', {'kind': 'board_sync_req'});
+    }
+    notifyListeners();
+  }
+
+  void selectVoiceTableSeat(int seatIndex) {
+    final me = currentUser;
+    final ch = activeVoiceChannel;
+    if (me == null || ch == null) return;
+    // Prevent taking an already occupied seat
+    for (final entry in voiceSeatByUser.entries) {
+      if (entry.key != me.id && entry.value == seatIndex) {
+        return;
+      }
+    }
+    voiceSeatByUser[me.id] = seatIndex;
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'seat_select',
+      'seatIndex': seatIndex,
+    });
+    notifyListeners();
+  }
+
+  void addWhiteboardStroke({
+    required String colorHex,
+    required double strokeWidth,
+    required List<Offset> points,
+    bool isHighlighter = false,
+  }) {
+    final me = currentUser;
+    final ch = activeVoiceChannel;
+    if (me == null || ch == null || points.isEmpty) return;
+    final stroke = WhiteboardStroke(
+      id: '${me.id}-${DateTime.now().microsecondsSinceEpoch}',
+      authorId: me.id,
+      colorHex: colorHex,
+      strokeWidth: strokeWidth,
+      points: points,
+      isHighlighter: isHighlighter,
+    );
+    whiteboardStrokes = [...whiteboardStrokes, stroke];
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'board_stroke',
+      'data': stroke.toJson(),
+    });
+    notifyListeners();
+  }
+
+  void addWhiteboardNote(
+    String text,
+    String colorHex, {
+    double x = 0.35,
+    double y = 0.35,
+  }) {
+    final me = currentUser;
+    final ch = activeVoiceChannel;
+    if (me == null || ch == null) return;
+    final note = WhiteboardNote(
+      id: 'note-${me.id}-${DateTime.now().microsecondsSinceEpoch}',
+      authorId: me.id,
+      authorName: me.displayName,
+      text: text,
+      colorHex: colorHex,
+      x: x,
+      y: y,
+    );
+    whiteboardNotes = [...whiteboardNotes, note];
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'board_note',
+      'data': note.toJson(),
+    });
+    notifyListeners();
+  }
+
+  void moveWhiteboardNote(String noteId, double nx, double ny) {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    whiteboardNotes = whiteboardNotes
+        .map((n) => n.id == noteId ? n.copyWithPosition(nx, ny) : n)
+        .toList();
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'board_note_move',
+      'data': {'id': noteId, 'x': nx, 'y': ny},
+    });
+    notifyListeners();
+  }
+
+  Future<void> uploadAndPlaceWhiteboardImage(Uint8List bytes, String filename) async {
+    final me = currentUser;
+    final ch = activeVoiceChannel;
+    if (me == null || ch == null) return;
+    final url = await api.uploadImageBytes(bytes, filename);
+    final item = WhiteboardImageItem(
+      id: 'img-${me.id}-${DateTime.now().microsecondsSinceEpoch}',
+      authorId: me.id,
+      imageUrl: url,
+      x: 0.28,
+      y: 0.22,
+    );
+    whiteboardImages = [...whiteboardImages, item];
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'board_image',
+      'data': item.toJson(),
+    });
+    notifyListeners();
+  }
+
+  void moveWhiteboardImage(String itemId, double nx, double ny) {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    whiteboardImages = whiteboardImages
+        .map((i) => i.id == itemId ? i.copyWithPosition(nx, ny) : i)
+        .toList();
+    _realtime.push('voice:${ch.id}', 'room_activity', {
+      'kind': 'board_image_move',
+      'data': {'id': itemId, 'x': nx, 'y': ny},
+    });
+    notifyListeners();
+  }
+
+  void undoMyLastWhiteboardItem() {
+    final me = currentUser;
+    final ch = activeVoiceChannel;
+    if (me == null || ch == null) return;
+    final idx = whiteboardStrokes.lastIndexWhere((s) => s.authorId == me.id);
+    if (idx >= 0) {
+      final removedId = whiteboardStrokes[idx].id;
+      whiteboardStrokes = [...whiteboardStrokes]..removeAt(idx);
+      _realtime.push('voice:${ch.id}', 'room_activity', {
+        'kind': 'board_undo',
+        'data': {'strokeId': removedId},
+      });
+      notifyListeners();
+    }
+  }
+
+  void clearWhiteboard() {
+    final ch = activeVoiceChannel;
+    if (ch == null) return;
+    whiteboardStrokes = [];
+    whiteboardNotes = [];
+    whiteboardImages = [];
+    _realtime.push('voice:${ch.id}', 'room_activity', {'kind': 'board_clear'});
+    notifyListeners();
   }
 
   void toggleVoiceSideChat() {
@@ -3078,7 +3364,11 @@ class AppController extends ChangeNotifier {
           if (v is Map<String, dynamic> && v['metas'] is List && (v['metas'] as List).isNotEmpty) {
             final meta = (v['metas'] as List).first;
             if (meta is Map<String, dynamic>) {
-              list.add(resolveVoiceParticipant(VoiceParticipant.fromJson(meta)));
+              final vp = resolveVoiceParticipant(VoiceParticipant.fromJson(meta));
+              list.add(vp);
+              if (meta['seatIndex'] is num) {
+                voiceSeatByUser[vp.userId] = (meta['seatIndex'] as num).toInt();
+              }
             }
           }
         });
@@ -3099,6 +3389,9 @@ class AppController extends ChangeNotifier {
         }
       } else if (event == 'participant_state') {
         final uid = payload['userId']?.toString();
+        if (uid != null && payload['seatIndex'] is num) {
+          voiceSeatByUser[uid] = (payload['seatIndex'] as num).toInt();
+        }
         voiceParticipants = voiceParticipants.map((p) {
           if (p.userId == uid) {
             return resolveVoiceParticipant(p.copyWith(
@@ -3117,6 +3410,109 @@ class AppController extends ChangeNotifier {
         }).toList();
         voiceRoomsByChannel[cid] = voiceParticipants;
         notifyListeners();
+      } else if (event == 'room_activity') {
+        final fromUid = payload['fromUserId']?.toString() ?? '';
+        final kind = payload['kind']?.toString() ?? '';
+        final data = payload['data'] is Map
+            ? (payload['data'] as Map).map((k, v) => MapEntry(k.toString(), v))
+            : const <String, dynamic>{};
+
+        if (kind == 'seat_select' && fromUid.isNotEmpty && payload['seatIndex'] is num) {
+          voiceSeatByUser[fromUid] = (payload['seatIndex'] as num).toInt();
+          notifyListeners();
+        } else if (kind == 'board_stroke' && fromUid != currentUser?.id) {
+          final stroke = WhiteboardStroke.fromJson(data);
+          if (stroke.id.isNotEmpty && !whiteboardStrokes.any((s) => s.id == stroke.id)) {
+            whiteboardStrokes = [...whiteboardStrokes, stroke];
+            notifyListeners();
+          }
+        } else if (kind == 'board_note' && fromUid != currentUser?.id) {
+          final note = WhiteboardNote.fromJson(data);
+          if (note.id.isNotEmpty && !whiteboardNotes.any((n) => n.id == note.id)) {
+            whiteboardNotes = [...whiteboardNotes, note];
+            notifyListeners();
+          }
+        } else if (kind == 'board_note_move' && fromUid != currentUser?.id) {
+          final id = data['id']?.toString() ?? '';
+          final nx = (data['x'] is num) ? (data['x'] as num).toDouble() : null;
+          final ny = (data['y'] is num) ? (data['y'] as num).toDouble() : null;
+          if (id.isNotEmpty && nx != null && ny != null) {
+            whiteboardNotes = whiteboardNotes
+                .map((n) => n.id == id ? n.copyWithPosition(nx, ny) : n)
+                .toList();
+            notifyListeners();
+          }
+        } else if (kind == 'board_image' && fromUid != currentUser?.id) {
+          final item = WhiteboardImageItem.fromJson(data);
+          if (item.id.isNotEmpty && !whiteboardImages.any((i) => i.id == item.id)) {
+            whiteboardImages = [...whiteboardImages, item];
+            notifyListeners();
+          }
+        } else if (kind == 'board_image_move' && fromUid != currentUser?.id) {
+          final id = data['id']?.toString() ?? '';
+          final nx = (data['x'] is num) ? (data['x'] as num).toDouble() : null;
+          final ny = (data['y'] is num) ? (data['y'] as num).toDouble() : null;
+          if (id.isNotEmpty && nx != null && ny != null) {
+            whiteboardImages = whiteboardImages
+                .map((i) => i.id == id ? i.copyWithPosition(nx, ny) : i)
+                .toList();
+            notifyListeners();
+          }
+        } else if (kind == 'board_undo') {
+          final sid = data['strokeId']?.toString() ?? '';
+          if (sid.isNotEmpty) {
+            whiteboardStrokes = whiteboardStrokes.where((s) => s.id != sid).toList();
+            notifyListeners();
+          }
+        } else if (kind == 'board_clear') {
+          whiteboardStrokes = [];
+          whiteboardNotes = [];
+          whiteboardImages = [];
+          notifyListeners();
+        } else if (kind == 'board_sync_req' && fromUid != currentUser?.id) {
+          if (whiteboardStrokes.isNotEmpty ||
+              whiteboardNotes.isNotEmpty ||
+              whiteboardImages.isNotEmpty) {
+            _realtime.push('voice:$cid', 'room_activity', {
+              'kind': 'board_sync_state',
+              'data': {
+                'strokes': whiteboardStrokes.map((s) => s.toJson()).toList(),
+                'notes': whiteboardNotes.map((n) => n.toJson()).toList(),
+                'images': whiteboardImages.map((i) => i.toJson()).toList(),
+              },
+            });
+          }
+        } else if (kind == 'board_sync_state' && fromUid != currentUser?.id) {
+          if (whiteboardStrokes.isEmpty &&
+              whiteboardNotes.isEmpty &&
+              whiteboardImages.isEmpty) {
+            final rawS = data['strokes'];
+            final rawN = data['notes'];
+            final rawI = data['images'];
+            if (rawS is List) {
+              whiteboardStrokes = rawS
+                  .whereType<Map>()
+                  .map((m) => WhiteboardStroke.fromJson(
+                      m.map((k, v) => MapEntry(k.toString(), v))))
+                  .toList();
+            }
+            if (rawN is List) {
+              whiteboardNotes = rawN
+                  .whereType<Map>()
+                  .map((m) => WhiteboardNote.fromJson(
+                      m.map((k, v) => MapEntry(k.toString(), v))))
+                  .toList();
+            }
+            if (rawI is List) {
+              whiteboardImages = rawI
+                  .whereType<Map>()
+                  .map((m) => WhiteboardImageItem.fromJson(
+                      m.map((k, v) => MapEntry(k.toString(), v))))
+                  .toList();
+            }
+            notifyListeners();
+          }
+        }
       }
     }
   }

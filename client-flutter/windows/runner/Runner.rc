@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Ominiosos" "\0"
-            VALUE "FileDescription", "BadRolls - Roll For Your Life" "\0"
+            VALUE "FileDescription", "Sussurros - Ominiosos" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "BadRolls" "\0"
+            VALUE "InternalName", "Sussurros" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Ominiosos. All rights reserved." "\0"
             VALUE "OriginalFilename", "BadRolls.exe" "\0"
-            VALUE "ProductName", "BadRolls" "\0"
+            VALUE "ProductName", "Sussurros" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

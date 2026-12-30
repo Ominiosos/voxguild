@@ -27,8 +27,8 @@ namespace BadRollsLauncher
                 if (!File.Exists(TargetExe))
                 {
                     MessageBox.Show(
-                        "O executável do BadRolls não foi encontrado em:\n" + TargetExe,
-                        "BadRolls • Ominiosos",
+                        "O executável do Sussurros não foi encontrado em:\n" + TargetExe,
+                        "Sussurros • Ominiosos",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning
                     );
@@ -47,8 +47,8 @@ namespace BadRollsLauncher
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Falha ao iniciar o BadRolls:\n" + ex.Message,
-                    "BadRolls • Ominiosos",
+                    "Falha ao iniciar o Sussurros:\n" + ex.Message,
+                    "Sussurros • Ominiosos",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );

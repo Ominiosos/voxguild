@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BadRolls • Ominiosos (Windows PC &amp; Android)</title>
-  <link rel="icon" type="image/png" href="/badrolls_logo.png" />
+  <title>Sussurros • Ominiosos (Windows PC &amp; Android)</title>
+  <link rel="icon" type="image/png" href="/ominiosos_monogram.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Raleway:wght@500;700;800;900&display=swap" rel="stylesheet" />
@@ -158,10 +158,10 @@
 
     .crest-img {
       width: 100%;
-      max-width: 430px;
+      max-width: 340px;
       height: auto;
       display: block;
-      margin-bottom: 18px;
+      margin-bottom: 24px;
       filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.75));
     }
 
@@ -347,40 +347,40 @@
 
   <main class="stage">
     <section class="crest-col">
-      <img class="crest-img" src="/badrolls_logo.png" alt="Brasão dourado BadRolls: Roll For Your Life com o Olho Que Tudo Vê" />
-      <span class="kicker">SOCIEDADE SECRETA OMINIOSOS • EDIÇÃO OFICIAL</span>
-      <h1>Roll For Your Life.</h1>
+      <img class="crest-img" src="/ominiosos_stacked.png" alt="Ominiosos • Sussurros" />
+      <span class="kicker">SOCIEDADE SECRETA OMINIOSOS • REDE OFICIAL</span>
+      <h1>Sussurros.</h1>
       <p class="lead">
-        Comunidades privadas, chamadas de voz e vídeo WebRTC P2P de ultrabaixa latência, compartilhamento de tela, chat acoplado com previews de YouTube e X, tópicos e enquetes da Ominiosos.
+        Comunidades privadas, chamadas de voz e vídeo WebRTC P2P de ultrabaixa latência, lobbies dinâmicos em Grade, Mesa de Pôquer e Quadro Colaborativo ao vivo, radar de amigos e chat acoplado da Ominiosos.
       </p>
       <div class="feature-tags">
         <span class="tag gold">⚡ Voz WebRTC P2P Direta</span>
-        <span class="tag">🖥️ Tela &amp; Câmera em HD</span>
-        <span class="tag">🐭 Soundboard na Call</span>
-        <span class="tag">🧵 Tópicos &amp; Enquetes</span>
+        <span class="tag">🃏 Salas em Grade, Mesa &amp; Quadro</span>
+        <span class="tag">🧭 Radar de Amigos Online</span>
+        <span class="tag">🖥️ Tela, Câmera &amp; Soundboard</span>
       </div>
     </section>
 
     <section class="dossier">
       <div class="dossier-head">
         <span class="dossier-title">ARQUIVO DE DISTRIBUIÇÃO</span>
-        <span id="verLabel" class="ver-badge">v1.0.6</span>
+        <span id="verLabel" class="ver-badge">Sussurros v1.1.0</span>
       </div>
 
       <div class="notes">
-        <strong>Relatório da Versão <span id="verInline">v1.0.6</span>:</strong><br/>
+        <strong>Relatório da Versão <span id="verInline">v1.1.0</span>:</strong><br/>
         <span id="notesText">
-          Remoção dos elementos de Mesa de RPG / Mesa Pronta da rede social base, Mosaico Responsivo de Call estilo Discord (50/50, triângulo 2+1, 2x2, 3+2...), Chat Lateral Acoplado com previews de YouTube/X e conexão acelerada Keep-Alive 0ms.
+          Nova tela Início com resumo geral e radar de onde seus amigos estão em voz, salas de call dinâmicas com 3 visões (Grade responsiva, Mesa de Pôquer interativa com 8 lugares e Quadro Colaborativo para desenhar, escrever e colar fotos) e nova animação de entrada!
         </span>
         <div id="shaLine" class="sha-line">✓ Integridade criptográfica verificada via SHA-256</div>
       </div>
 
       <div id="btnContainer" class="btn-stack">
-        <a id="downloadBtn" class="dl-btn" href="/releases/BadRolls-Windows-v1.0.6.zip" download>
-          💻 Baixar para Windows PC (.zip)
+        <a id="downloadBtn" class="dl-btn" href="/releases/BadRolls-Windows-v1.1.0.zip" download>
+          💻 Baixar Sussurros para Windows PC (.zip)
         </a>
-        <a id="androidBtn" class="dl-btn android" href="https://github.com/Ominiosos/voxguild/releases/download/v1.0.6/BadRolls-Android-v1.0.6.apk">
-          📱 Baixar para Celular Android (.apk)
+        <a id="androidBtn" class="dl-btn android" href="https://github.com/Ominiosos/voxguild/releases/download/v1.1.0/BadRolls-Android-v1.1.0.apk">
+          📱 Baixar Sussurros para Android (.apk)
         </a>
       </div>
 
@@ -416,7 +416,7 @@
         if (!r.ok) return;
         const m = await r.json();
         if (m && m.version) {
-          document.getElementById('verLabel').textContent = 'BadRolls v' + m.version;
+          document.getElementById('verLabel').textContent = 'Sussurros v' + m.version;
           document.getElementById('verInline').textContent = 'v' + m.version;
           if (m.releaseNotes) {
             document.getElementById('notesText').textContent = m.releaseNotes;
@@ -424,13 +424,13 @@
           const mb = m.sizeBytes ? (m.sizeBytes / 1048576).toFixed(1) + ' MB' : '';
           const btn = document.getElementById('downloadBtn');
           btn.href = '/releases/' + m.filename;
-          btn.textContent = '💻 Baixar BadRolls v' + m.version + ' para Windows PC (.zip' + (mb ? ' • ' + mb : '') + ')';
+          btn.textContent = '💻 Baixar Sussurros v' + m.version + ' para Windows PC (.zip' + (mb ? ' • ' + mb : '') + ')';
 
           if (m.androidUrl) {
             const abtn = document.getElementById('androidBtn');
             const amb = m.androidSizeBytes ? ' • ' + (m.androidSizeBytes / 1048576).toFixed(1) + ' MB' : '';
             abtn.href = m.androidUrl;
-            abtn.textContent = '📱 Baixar BadRolls v' + m.version + ' para Android (.apk' + amb + ')';
+            abtn.textContent = '📱 Baixar Sussurros v' + m.version + ' para Android (.apk' + amb + ')';
           }
           if (m.sha256) {
             document.getElementById('shaLine').textContent = '✓ SHA-256 PC: ' + m.sha256;

@@ -1,15 +1,15 @@
 {
-    "version":  "1.0.6",
-    "buildNumber":  22,
-    "filename":  "BadRolls-Windows-v1.0.6.zip",
-    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.0.6.zip",
-    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.0.6.zip",
-    "sizeBytes":  23404085,
-    "sha256":  "8a8130bb7e655ce67fa4e45cd72858ede2e4d8f35279cc4da7e292472f9c9f9c",
-    "releaseNotes":  "v1.0.6 (Ominiosos): Remoção dos elementos de Mesa de RPG e Mesa Pronta da rede social base (preparando integração separada com o sistema BadRolls), Mosaico Responsivo de Call (50/50, 2+1, 2x2...) e Chat Lateral estilo Discord!",
-    "publishedAt":  "2026-12-30T02:10:20.8725339Z",
-    "androidFilename":  "BadRolls-Android-v1.0.6.apk",
-    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.0.6/BadRolls-Android-v1.0.6.apk",
-    "androidSizeBytes":  89092976,
-    "androidSha256":  "ba9497eadb376bcdce7b33e90e7a69bb9ac08566c671f92569c36946fc5f31a3"
+    "version":  "1.1.0",
+    "buildNumber":  23,
+    "filename":  "BadRolls-Windows-v1.1.0.zip",
+    "downloadPath":  "/uploads/releases/BadRolls-Windows-v1.1.0.zip",
+    "downloadUrl":  "https://voxguild-ominiosos.netlify.app/releases/BadRolls-Windows-v1.1.0.zip",
+    "sizeBytes":  23452293,
+    "sha256":  "f27e2d0efddb5aa3dd821c5da1e8a122fe1a90986e5ec14c57f1e76164d23c5e",
+    "releaseNotes":  "v1.1.0 (Sussurros • Ominiosos): Nova tela Início com resumo de notificações e radar de onde seus amigos estão em voz, salas de call dinâmicas com 3 modos ao vivo (Grade, Mesa de Pôquer interativa com 8 lugares e Quadro Colaborativo para desenhar, escrever e colar fotos), animação de entrada e Diagnóstico de Conexão \u0026 Voz em Configurações!",
+    "publishedAt":  "2026-12-30T03:12:21.3933061Z",
+    "androidFilename":  "BadRolls-Android-v1.1.0.apk",
+    "androidUrl":  "https://github.com/Ominiosos/voxguild/releases/download/v1.1.0/BadRolls-Android-v1.1.0.apk",
+    "androidSizeBytes":  89504032,
+    "androidSha256":  "a2dc7d72406460ce926030f1a8fc91feeed6fef3336d43bc3322b3af82a03f52"
 }

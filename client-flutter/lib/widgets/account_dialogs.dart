@@ -468,7 +468,7 @@ class _UpdateAndShareDialogState extends State<_UpdateAndShareDialog> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'O BadRolls fechará e reabrirá sozinho assim que terminar.',
+                  'O Sussurros fechará e reabrirá sozinho assim que terminar.',
                   style: TextStyle(fontSize: 11, color: VoxColors.textMuted),
                 ),
               ] else ...[
@@ -647,7 +647,7 @@ Future<void> showServerConfigDialog(BuildContext context, {VoidCallback? onSaved
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Endereço do Servidor BadRolls (Ominiosos)',
+                'Endereço do Servidor Sussurros (Ominiosos)',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,

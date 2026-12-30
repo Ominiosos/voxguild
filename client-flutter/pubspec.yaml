@@ -1,7 +1,7 @@
 name: voxguild
 description: Rede social de comunidades estilo Discord com Elixir (Phoenix), Go (WebRTC SFU) e Flutter.
 publish_to: "none"
-version: 1.0.6+22
+version: 1.1.0+23
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

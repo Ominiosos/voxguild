@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VoxConfig {
-  static const String appName = 'BadRolls';
-  static const String appTagline = 'Roll For Your Life';
+  static const String appName = 'Sussurros';
+  static const String appTagline = 'by Ominiosos';
   static const String companyName = 'Ominiosos';
-  static const String appVersion = '1.0.6';
-  static const int appBuildNumber = 22;
+  static const String appVersion = '1.1.0';
+  static const int appBuildNumber = 23;
   static const String publicDownloadPortalUrl = 'https://voxguild-ominiosos.netlify.app';
 
   static const String _envApiBaseUrl = String.fromEnvironment(

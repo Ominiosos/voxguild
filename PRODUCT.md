@@ -1,12 +1,12 @@
-# PRODUCT.md — BadRolls (by Ominiosos)
+# PRODUCT.md — Sussurros (by Ominiosos)
 
 - **register**: `product` (App Desktop Windows + Mobile Android/iOS) & `brand` (Portal de Download Netlify `voxguild-ominiosos.netlify.app`)
-- **product_name**: `BadRolls`
-- **tagline**: `Roll For Your Life`
+- **product_name**: `Sussurros`
+- **tagline**: `by Ominiosos`
 - **company**: `Ominiosos` (`OMINIOƧ0S`)
 
 ## Purpose & Audience
-`BadRolls` é a plataforma de comunicação em tempo real (voz WebRTC P2P/SFU de ultrabaixa latência, vídeo, compartilhamento de tela, canais de texto, tópicos, enquetes, mensagens diretas e motor criptográfico nativo de rolagem de dados de RPG) criada pela **Ominiosos**, uma sociedade secreta ficcional dedicada a jogos de tabuleiro, RPG de mesa e conspirações ocultistas.
+`Sussurros` é a rede social e plataforma de comunicação em tempo real (voz WebRTC P2P/SFU de ultrabaixa latência, vídeo, compartilhamento de tela, salas dinâmicas com modos Grade/Mesa/Quadro colaborativo, tela Início com radar de amigos, canais de texto, tópicos, enquetes e mensagens diretas) criada pela **Ominiosos**, preparada para futura integração dedicada com o sistema de RPG separado **BadRolls**.
 
 Os usuários são grupos de amigos, mesas de RPG (*Vampiro: A Máscara*, *D&D*, *Call of Cthulhu*, sistemas autorais) e comunidades que querem **todas as funcionalidades do Discord, porém melhores** (rolador de dados verificado no servidor com dados de Fome/Críticos, soundboard integrado na call, controle individual de volume por participante, chat lateral da sala de voz, chamadas de voz/vídeo em DMs, enquetes, tópicos e busca global), sem o visual corporativo genérico do Discord.
 

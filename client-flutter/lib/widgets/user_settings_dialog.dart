@@ -4002,11 +4002,11 @@ class _InlineVoiceVideoPanelState extends State<_InlineVoiceVideoPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sala de Testes de Internet & Voz com 3 Robôs (5s)',
+                      'Diagnóstico de Conexão & Voz',
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                     ),
                     Text(
-                      'Testa pacotes RTP/UDP reais, perda, jitter e tempo de resposta da sua voz.',
+                      'Verifica latência, pacotes RTP/UDP, perda, jitter e retorno do seu microfone em 5 segundos.',
                       style: TextStyle(fontSize: 12, color: VoxColors.textSecondary),
                     ),
                   ],
@@ -4015,15 +4015,15 @@ class _InlineVoiceVideoPanelState extends State<_InlineVoiceVideoPanel> {
               const SizedBox(width: 10),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF248046),
-                  foregroundColor: Colors.white,
+                  backgroundColor: VoxColors.emerald,
+                  foregroundColor: VoxColors.ominiososBlack,
                 ),
                 onPressed: () {
                   _tester.stop();
                   Navigator.pop(context);
                   showNetworkBotTestDialog(context, widget.controller);
                 },
-                child: const Text('Entrar na Sala'),
+                child: const Text('Iniciar Diagnóstico'),
               ),
             ],
           ),
