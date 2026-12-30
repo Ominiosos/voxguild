@@ -213,10 +213,10 @@ defmodule VoxGuild.Communities do
         %Channel{}
         |> Channel.changeset(%{
           server_id: server.id,
-          name: "altar-geral",
+          name: "geral",
           type: "TEXT",
-          category: "CÂMARAS DE TEXTO",
-          topic: "Conspirações abertas e comunicados do santuário #{server.name}",
+          category: "CANAIS DE TEXTO",
+          topic: "Conversas gerais e comunicados da comunidade #{server.name}",
           position: 0,
           created_by: owner.id
         })
@@ -225,10 +225,10 @@ defmodule VoxGuild.Communities do
         %Channel{}
         |> Channel.changeset(%{
           server_id: server.id,
-          name: "mesa-de-dados",
+          name: "midia-e-links",
           type: "TEXT",
-          category: "CÂMARAS DE TEXTO",
-          topic: "Use /roll 1d20+4, /vtm 6 2 ou /omen para testar sua sorte",
+          category: "CANAIS DE TEXTO",
+          topic: "Compartilhe vídeos, memes, links e arquivos",
           position: 1,
           created_by: owner.id
         })
@@ -237,10 +237,10 @@ defmodule VoxGuild.Communities do
         %Channel{}
         |> Channel.changeset(%{
           server_id: server.id,
-          name: "Cripta de Voz",
+          name: "Sala de Voz",
           type: "VOICE",
-          category: "RITUAIS DE VOZ",
-          topic: "Sussurros à meia-noite com áudio P2P direto",
+          category: "CANAIS DE VOZ",
+          topic: "Chamada de voz, câmera e compartilhamento de tela em baixa latência",
           position: 2,
           created_by: owner.id
         })

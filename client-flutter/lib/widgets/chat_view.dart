@@ -495,22 +495,12 @@ class _ChatViewState extends State<ChatView> {
           ),
         ),
         const PopupMenuItem<String>(
-          value: 'dice',
-          child: Row(
-            children: [
-              Icon(Icons.casino_rounded, size: 18, color: VoxColors.ominiososGold),
-              SizedBox(width: 10),
-              Text('Rolar Dados RPG & Vampiro V5', style: TextStyle(fontSize: 13)),
-            ],
-          ),
-        ),
-        const PopupMenuItem<String>(
           value: 'poll',
           child: Row(
             children: [
               Icon(Icons.poll_outlined, size: 18, color: VoxColors.textSecondary),
               SizedBox(width: 10),
-              Text('Criar Enquete / Plebiscito', style: TextStyle(fontSize: 13)),
+              Text('Criar Enquete', style: TextStyle(fontSize: 13)),
             ],
           ),
         ),
@@ -520,8 +510,6 @@ class _ChatViewState extends State<ChatView> {
     if (!context.mounted) return;
     if (choice == 'upload') {
       await _pickAttachment();
-    } else if (choice == 'dice') {
-      showBadRollsDiceTrayDialog(context, c, forVoiceSideChat: widget.forVoiceSideChat);
     } else if (choice == 'poll') {
       showCreatePollDialog(context, c, forVoiceSideChat: widget.forVoiceSideChat);
     }
@@ -756,8 +744,8 @@ class _ChatViewState extends State<ChatView> {
                         const SizedBox(height: 6),
                         Text(
                           (widget.forVoiceSideChat || isVoiceChannelTextOnly)
-                              ? 'Compartilhe links do YouTube, memes, imagens ou digite /roll 1d20 sem interromper quem está falando na call.'
-                              : 'Comece a conversa, anexe arquivos ou digite /roll 1d20.',
+                              ? 'Compartilhe links do YouTube, memes, imagens e arquivos sem interromper quem está falando na call.'
+                              : 'Comece a conversa, compartilhe links, crie enquetes ou anexe arquivos.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: VoxColors.textMuted,
@@ -1117,7 +1105,7 @@ class _ChatViewState extends State<ChatView> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    for (final quickEmoji in const ['👍', '🔥', '🎲'])
+                                    for (final quickEmoji in const ['👍', '❤️', '🔥'])
                                       InkWell(
                                         borderRadius: BorderRadius.circular(5),
                                         onTap: () => widget.forVoiceSideChat
@@ -1378,7 +1366,7 @@ class _ChatViewState extends State<ChatView> {
                 GestureDetector(
                   onTapDown: (details) => _openPlusMenu(context, details.globalPosition),
                   child: Tooltip(
-                    message: 'Enviar arquivo, enquete ou dados',
+                    message: 'Enviar arquivo ou criar enquete',
                     child: Padding(
                       padding: const EdgeInsets.all(6),
                       child: Container(
@@ -1430,17 +1418,6 @@ class _ChatViewState extends State<ChatView> {
                       hintStyle: const TextStyle(color: VoxColors.textMuted, fontSize: 13.5),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Bandeja de Dados RPG & Vampiro V5',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => showBadRollsDiceTrayDialog(
-                    context,
-                    c,
-                    forVoiceSideChat: widget.forVoiceSideChat,
-                  ),
-                  icon: const Icon(Icons.casino_outlined,
-                      size: 19, color: VoxColors.ominiososGold),
                 ),
                 IconButton(
                   tooltip: 'Emojis & GIFs',

@@ -252,7 +252,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 10),
                             const Text(
-                              'Santuários secretos, voz P2P de ultrabaixa latência, tópicos, plebiscitos e dados criptográficos verificados pelas 22 Entidades Maiores. Em caso de Falha Crítica (1 natural), a Ominiosos nega qualquer responsabilidade legal ou espiritual.',
+                              'Comunidades privadas, chamadas de voz e vídeo WebRTC P2P de ultrabaixa latência, compartilhamento de tela, tópicos, enquetes e chat em tempo real da sociedade secreta Ominiosos.',
                               style: TextStyle(
                                 color: VoxColors.textSecondary,
                                 fontSize: 14.5,
@@ -264,9 +264,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               spacing: 8,
                               runSpacing: 8,
                               children: const [
-                                _LoreChip('22 Entidades Maiores'),
-                                _LoreChip('Dados RPG & Fome V5'),
                                 _LoreChip('Voz WebRTC P2P Direta'),
+                                _LoreChip('Tela & Câmera em HD'),
+                                _LoreChip('Comunidades & Tópicos'),
                               ],
                             ),
                           ],

@@ -865,21 +865,6 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                               activeAccent: c.activeSoundboardEvent != null,
                               onTap: () => showSoundboardDialog(context, c),
                             ),
-                            _DockIconBtn(
-                              tooltip: 'Rolar Dados RPG & Vampiro V5 na Call',
-                              icon: Icons.casino_rounded,
-                              activeGold: true,
-                              onTap: () {
-                                if (!c.voiceSideChatOpen) {
-                                  c.toggleVoiceSideChat();
-                                }
-                                showBadRollsDiceTrayDialog(
-                                  context,
-                                  c,
-                                  forVoiceSideChat: true,
-                                );
-                              },
-                            ),
                             PopupMenuButton<String>(
                               tooltip: 'Mais opções da chamada',
                               color: VoxColors.graphiteSidebar,
@@ -1488,15 +1473,10 @@ class _VoiceStageViewState extends State<VoiceStageView> {
                     onTap: () => _copyInviteToClipboard(context, c),
                   ),
                   _StagePillButton(
-                    icon: Icons.casino_rounded,
-                    label: 'Escolher dados RPG',
+                    icon: Icons.campaign_rounded,
+                    label: 'Efeitos Sonoros',
                     accentGold: true,
-                    onTap: () {
-                      if (!c.voiceSideChatOpen) {
-                        c.toggleVoiceSideChat();
-                      }
-                      showBadRollsDiceTrayDialog(context, c, forVoiceSideChat: true);
-                    },
+                    onTap: () => showSoundboardDialog(context, c),
                   ),
                 ],
               ),

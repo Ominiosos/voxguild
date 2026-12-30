@@ -6,8 +6,8 @@ class VoxConfig {
   static const String appName = 'BadRolls';
   static const String appTagline = 'Roll For Your Life';
   static const String companyName = 'Ominiosos';
-  static const String appVersion = '1.0.5';
-  static const int appBuildNumber = 21;
+  static const String appVersion = '1.0.6';
+  static const int appBuildNumber = 22;
   static const String publicDownloadPortalUrl = 'https://voxguild-ominiosos.netlify.app';
 
   static const String _envApiBaseUrl = String.fromEnvironment(

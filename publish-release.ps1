@@ -1,9 +1,9 @@
 ﻿param(
-    [string]$Version = "1.0.5",
-    [int]$BuildNumber = 21,
+    [string]$Version = "1.0.6",
+    [int]$BuildNumber = 22,
     [string]$ServerUrl = "https://voxguild-api.onrender.com",
     [string]$CdnBaseUrl = "https://voxguild-ominiosos.netlify.app",
-    [string]$Notes = "BadRolls v1.0.5 (Ominiosos): Mosaico Responsivo de Call estilo Discord (1 tela cheia, 2 pessoas 50/50, 3 em triângulo 2+1, 4 em 2x2, 5 em 3+2 e assim por diante com câmeras e compartilhamento de tela integrados nos retângulos), Chat Lateral Acoplado com previews de YouTube/X e conexão acelerada!"
+    [string]$Notes = "v1.0.6 (Ominiosos): Remoção dos elementos de Mesa de RPG e Mesa Pronta da rede social base (preparando integração separada com o sistema BadRolls), Mosaico Responsivo de Call (50/50, 2+1, 2x2...) e Chat Lateral estilo Discord!"
 )
 
 $ErrorActionPreference = "Stop"
